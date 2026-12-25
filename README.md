@@ -8,7 +8,7 @@ It is not made or endorsed by the original developers. Please report problems wi
 
 ## What is different from the original
 
-- Runs natively on 64-bit Linux, using a [modified Blitz3D NG](https://github.com/meowinknight/blitz3d-ng/tree/linux-port)
+- Runs natively on 64-bit Linux, using a [TuxBlitz](https://github.com/meowinknight/tuxblitz), a fork of Blitz3D NG
 - Controller support with its own settings tab, button rebinding, rumble and an on-screen keyboard
 - Menus that can be used without a cursor
 - Levers and the controls of SCP-914 can be pulled with the sticks
@@ -45,8 +45,8 @@ There are no downloads yet, so you have to build the engine and then the game. Y
 Engine:
 
 ```bash
-git clone -b linux-port https://github.com/meowinknight/blitz3d-ng
-cd blitz3d-ng
+git clone https://github.com/meowinknight/tuxblitz
+cd tuxblitz
 git -c submodule.deps/llvm.update=none -c submodule.wxwidgets.update=none submodule update --init --depth 1
 cmake -G Ninja -S . -B build/x86_64-linux-release -DBB_PLATFORM=linux -DBB_ENV=release -DARCH=x86_64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBB_LLVM_VERSION=22.1
 ninja -C build/x86_64-linux-release
