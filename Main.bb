@@ -1494,7 +1494,7 @@ Function UpdateConsole()
 		
 		Color 255,255,255
 		
-		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	End If
 	
 	AASetFont Font1
@@ -3697,7 +3697,7 @@ End Function
 
 Function DrawEnding()
 	
-	ShowPointer()
+	UpdatePointer()
 	
 	FPSfactor = 0
 	;EndingTimer=EndingTimer-FPSfactor2
@@ -3869,7 +3869,7 @@ Function DrawEnding()
 		
 	EndIf
 	
-	If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+	If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	
 	AASetFont Font1
 End Function
@@ -4631,11 +4631,7 @@ Function DrawGUI()
 	Local e.Events, it.Items
 	
 	If MenuOpen Or ConsoleOpen Or SelectedDoor <> Null Or InvOpen Or OtherOpen<>Null Or EndingTimer < 0 Then
-		If PadLocked Then
-			HidePointer()
-		Else
-			ShowPointer()
-		EndIf
+		UpdatePointer()
 	Else
 		HidePointer()
 	EndIf 	
@@ -4989,7 +4985,7 @@ Function DrawGUI()
 				Next
 			Next
 			
-			If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+			If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 			
 			If MouseHit2 Then
 				SelectedDoor = Null
@@ -5255,7 +5251,7 @@ Function DrawGUI()
 			EndIf
 		EndIf
 		
-		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG,ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And PointerVisible() Then DrawImage CursorIMG,ScaledMouseX(),ScaledMouseY()
 		If (closedInv) And (Not InvOpen) Then 
 			ResumeSounds() 
 			OtherOpen=Null
@@ -5624,7 +5620,7 @@ Function DrawGUI()
 			End If
 		End If
 		
-		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 		
 		If InvOpen = False Then 
 			ResumeSounds() 
@@ -7829,7 +7825,7 @@ Function DrawMenu()
 			If KillTimer < 0 Then RowText(DeathMSG$, x, y + 80*MenuScale, 390*MenuScale, 600*MenuScale)
 		EndIf
 		
-		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 		
 	End If
 	
@@ -10061,12 +10057,12 @@ End Function
 Function Use294()
 	Local x#,y#, xtemp%,ytemp%, strtemp$, temp%
 	
-	ShowPointer()
+	UpdatePointer()
 	
 	x = GraphicWidth/2 - (ImageWidth(Panel294)/2)
 	y = GraphicHeight/2 - (ImageHeight(Panel294)/2)
 	DrawImage Panel294, x, y
-	If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+	If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	
 	temp = True
 	If PlayerRoom\SoundCHN<>0 Then temp = False

@@ -47,7 +47,8 @@ Global PadMoveX#, PadMoveY#				;left stick, Y points forward
 Global PadLookX#, PadLookY#				;right stick, as degrees to turn this frame / mouselook speed
 Global PadPullX#, PadPullY#				;degrees to turn the lever or knob that is being held
 Global PadLocked%						;menus select buttons directly, without a cursor
-Global PadNavX%, PadNavY%, PadHidPointer%
+Global PadNavX%, PadNavY%
+Global PointerX%, PointerY%, PointerTime%	;where the mouse was last seen, and when it moved
 Global PadStickX#, PadStickY#			;result of PadStick
 Global PadClickButton% = PAD_A			;the button that acts as the left mouse button
 Global PadMouseHit1%, PadMouseDown1%, PadMouseHit2%, PadUseHit%
@@ -100,6 +101,11 @@ End Function
 
 Function PadUpdate(ui%)
 	Local i%, p%, b%, anyDown%, used%, mag#
+	
+	If MouseX() <> PointerX Or MouseY() <> PointerY Or MouseDown(1) Or MouseDown(2) Then
+		PointerX = MouseX() : PointerY = MouseY()
+		PointerTime = MilliSecs()
+	EndIf
 	
 	Local dt# = Min(Max((MilliSecs() - PadTime) / 1000.0, 0.0), 0.1)
 	PadTime = MilliSecs()
@@ -364,11 +370,22 @@ Function PadWidgetAt%()
 	Return -1
 End Function
 
+;The mouse pointer is only visible in menus, for a moment after the mouse was used
+Function PointerVisible%()
+	Return (Not PadLocked) And MilliSecs() - PointerTime < 1500
+End Function
+
+Function UpdatePointer()
+	If PointerVisible() Then
+		ShowPointer()
+	Else
+		HidePointer()
+	EndIf
+End Function
+
 ;Marks the selected button. Called at the end of each frame, when everything else is drawn.
 Function DrawPadFocus()
 	If PadLocked Then
-		HidePointer()
-		PadHidPointer = True
 		Local w% = PadWidgetAt(), n%
 		If w > -1 Then
 			Color 255, 180, 0
@@ -377,10 +394,8 @@ Function DrawPadFocus()
 			Next
 			Color 255, 255, 255
 		EndIf
-	ElseIf PadHidPointer Then
-		PadHidPointer = False
-		If PadUI Then ShowPointer()
 	EndIf
+	If PadUI Then UpdatePointer()
 End Function
 
 ;RB drops the selected item in the inventory

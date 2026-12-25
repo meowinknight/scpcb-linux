@@ -60,7 +60,7 @@ Function UpdateMainMenu()
 	Color 0,0,0
 	Rect 0,0,GraphicWidth,GraphicHeight,True
 	
-	ShowPointer()
+	UpdatePointer()
 	
 	DrawImage(MenuBack, 0, 0)
 	
@@ -1125,7 +1125,7 @@ Function UpdateMainMenu()
 	
 	;DrawTiledImageRect(MenuBack, 985 * MenuScale, 860 * MenuScale, 200 * MenuScale, 20 * MenuScale, 1200 * MenuScale, 866 * MenuScale, 300, 20 * MenuScale)
 	
-	If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+	If Fullscreen And PointerVisible() Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	
 	AASetFont Font1
 End Function
@@ -1409,6 +1409,8 @@ End Function
 
 
 Function DrawLoading(percent%, shortloading=False)
+	
+	HidePointer()
 	
 	Local x%, y%
 	
