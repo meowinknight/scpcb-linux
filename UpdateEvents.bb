@@ -9979,7 +9979,7 @@ Function UpdateEndings()
 									BlurTimer = Sin(e\EventState3*0.7)*1000.0
 									
 									If KillTimer = 0 Then 
-										CameraZoom(Camera, 1.0+Sin(e\EventState3*0.8)*0.2)
+										CameraZoom(Camera, (1.0+Sin(e\EventState3*0.8)*0.2)*FOVZoom())
 										
 										dist = EntityDistance(Collider,e\room\Objects[11])
 										If dist < 6.5 Then

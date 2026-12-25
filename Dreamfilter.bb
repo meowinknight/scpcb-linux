@@ -38,6 +38,12 @@ End Function
 
 Function UpdateBlur(power#)
 	
+	;without blur there is no need to copy the screen
+	If power < 0.004 Then
+		EntityAlpha ark_blur_image, 0
+		Return
+	EndIf
+	
 	EntityAlpha ark_blur_image, power#
 	
 	;CopyRect ark_sw / 2 - 1024, ark_sh / 2 - 1024, 2048, 2048, 0, 0, BackBuffer(), TextureBuffer(ark_blur_texture)

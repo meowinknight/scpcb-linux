@@ -1,5 +1,6 @@
 Global AATextEnable% = GetINIInt(OptionFile, "options", "antialiased text")
 Global AASelectedFont%
+Global AAFontTexture% ;the texture that the sprites have now
 Global AATextCam%,AATextSprite%[150]
 Global AACharW%,AACharH%
 Global AATextEnable_Prev% = AATextEnable
@@ -25,6 +26,7 @@ Type AAFont
 End Type
 
 Function InitAAFont()
+	AAFontTexture = 0
 	If AATextEnable Then
 		;Create Camera
 		Local cam% = CreateCamera()
@@ -103,7 +105,8 @@ End Function
 Function AASetFont(fnt%)
 	AASelectedFont = fnt
 	Local font.AAFont = Object.AAFont(AASelectedFont)
-	If AATextEnable And font\isAA Then
+	If AATextEnable And font\isAA And font\texture <> AAFontTexture Then
+		AAFontTexture = font\texture
 		For i%=0 To 149
 			EntityTexture AATextSprite[i],font\texture
 		Next
@@ -139,6 +142,18 @@ End Function
 
 Function AAText(x%,y%,txt$,cx%=False,cy%=False,a#=1.0)
 	If Len(txt)=0 Then Return
+	
+	If AATextLimit > 0 And AASelectedFont = Font1 Then
+		Local limit# = AATextLimit
+		AATextLimit = 0
+		If AAStringWidth(txt) > limit Then AASetFont Font1Small
+		If AAStringWidth(txt) > limit Then AASetFont FontTiny
+		AAText(x,y,txt,cx,cy,a)
+		AASetFont Font1
+		AATextLimit = limit
+		Return
+	EndIf
+	
 	Local font.AAFont = Object.AAFont(AASelectedFont)
 	
 	If (GraphicsBuffer()<>BackBuffer()) Or (Not AATextEnable) Or (Not font\isAA) Then
@@ -157,9 +172,6 @@ Function AAText(x%,y%,txt$,cx%=False,cy%=False,a#=1.0)
 	If cy Then
 		y=y-(AAStringHeight(txt)/2)
 	EndIf
-	
-	If Camera<>0 Then HideEntity Camera
-	If ark_blur_cam<>0 Then HideEntity ark_blur_cam
 	
 	Local tX% = 0
 	CameraProjMode AATextCam,2
@@ -205,19 +217,17 @@ Function AAText(x%,y%,txt$,cx%=False,cy%=False,a#=1.0)
 			tX = tX+font\w[char]-2
 		EndIf
 	Next
-	RenderWorld
+	RenderCamera AATextCam
 	CameraProjMode AATextCam,0
 	
 	For i=1 To Len(txt)
 		HideEntity AATextSprite[i-1]
 	Next
-	
-	If Camera<>0 Then ShowEntity Camera
-	If ark_blur_cam<>0 Then ShowEntity ark_blur_cam
 End Function
 
 Function AALoadFont%(file$="Tahoma", height=13, bold=0, italic=0, underline=0, AATextScaleFactor%=2)
 	Local newFont.AAFont = New AAFont
+	AAFontTexture = 0
 	
 	newFont\lowResFont = LoadFont(file,height,bold,italic,underline)
 	

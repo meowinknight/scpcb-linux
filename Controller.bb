@@ -22,7 +22,11 @@ Const PAD_MAXWIDGETS% = 255
 
 Dim PadButtonName$(PAD_BUTTONS)
 Dim PadActionName$(PAD_ACTIONS), PadBind%(PAD_ACTIONS)
-Dim PadRaw%(PAD_BUTTONS), PadNow%(PAD_BUTTONS), PadNew%(PAD_BUTTONS)
+Dim PadRaw%(PAD_BUTTONS), PadNow%(PAD_BUTTONS), PadNew%(PAD_BUTTONS), PadWas%(PAD_BUTTONS)
+Dim QuickSlot$(3)
+For i% = 0 To 3
+	QuickSlot(i) = GetINIString(OptionFile, "quick slots", "slot " + (i + 1))
+Next
 Dim PadWX#(PAD_MAXWIDGETS), PadWY#(PAD_MAXWIDGETS), PadWW#(PAD_MAXWIDGETS), PadWH#(PAD_MAXWIDGETS), PadWSlider%(PAD_MAXWIDGETS)
 Global PadWidgets%
 
@@ -33,6 +37,7 @@ Global PadSens# = GetINIFloat(OptionFile, "controller", "look sensitivity", 0.5)
 Global PadInvert% = GetINIInt(OptionFile, "controller", "invert look y", 0)
 Global PadLock% = GetINIInt(OptionFile, "controller", "lock onto buttons", 1)
 Global PadDeadZone# = GetINIFloat(OptionFile, "controller", "dead zone", 0.2)
+Global PadRumble# = GetINIFloat(OptionFile, "controller", "rumble", 1.0)
 
 DefaultPadBinds()
 For i% = 1 To PAD_ACTIONS
@@ -57,6 +62,13 @@ Global PadRebind%, PadRebindTime%		;the action that is waiting for a new button
 Global PadMute%							;ignore everything until all buttons are released
 Global PadSnap%							;move the cursor to the first widget of a menu that just opened
 Global PadTime%, PadRepeat%
+Global PadKeys%							;the on-screen keyboard is open
+Global PadKeysSeen%						;the text box that it types into is still there
+Global PadKeyCol%, PadKeyRow%, PadKeyShift%
+Global PadTyped$, PadEnter%				;what it typed
+Global RumbleLow#, RumbleHigh#, RumbleEnd%	;the current shake
+Global RumbleSentLow#, RumbleSentHigh#, RumbleSentTime%
+Global RumbleBeat%, RumbleInjuries#, RumbleDead%
 Global PadCursorX#, PadCursorY#, PadMouseX%, PadMouseY%
 
 Function RestorePadNames()
@@ -95,6 +107,7 @@ Function SavePadOptions()
 	PutINIValue(OptionFile, "controller", "look sensitivity", PadSens)
 	PutINIValue(OptionFile, "controller", "invert look y", PadInvert)
 	PutINIValue(OptionFile, "controller", "dead zone", PadDeadZone)
+	PutINIValue(OptionFile, "controller", "rumble", PadRumble)
 	PutINIValue(OptionFile, "controller", "lock onto buttons", PadLock)
 	For i% = 1 To PAD_ACTIONS
 		PutINIValue(OptionFile, "controller", PadActionName(i), PadBind(i))
@@ -115,6 +128,9 @@ Function PadUpdate(ui%)
 	PadMoveX = 0 : PadMoveY = 0 : PadLookX = 0 : PadLookY = 0
 	PadMouseHit1 = False : PadMouseDown1 = False : PadMouseHit2 = False : PadUseHit = False
 	PadSlide = 0
+	PadEnter = False
+	Local keysSeen% = PadKeysSeen
+	PadKeysSeen = False
 	PadPullX = 0 : PadPullY = 0
 	PadLocked = False
 	
@@ -127,9 +143,9 @@ Function PadUpdate(ui%)
 	
 	If PadConnected = 0 Or (Not PadEnabled) Then
 		For b = 1 To PAD_BUTTONS
-			PadRaw(b) = False : PadNow(b) = False : PadNew(b) = False
+			PadRaw(b) = False : PadNow(b) = False : PadNew(b) = False : PadWas(b) = False
 		Next
-		PadActive = False : PadRebind = 0 : PadWidgets = 0
+		PadActive = False : PadRebind = 0 : PadWidgets = 0 : PadKeys = False : PadTyped = ""
 		Return
 	EndIf
 	
@@ -162,7 +178,7 @@ Function PadUpdate(ui%)
 		EndIf
 		If MilliSecs() - PadRebindTime > 5000 Then PadRebind = 0 : PadMute = True
 		For b = 1 To PAD_BUTTONS
-			PadNow(b) = False : PadNew(b) = False
+			PadNow(b) = False : PadNew(b) = False : PadWas(b) = False
 		Next
 		PadWidgets = 0
 		Return
@@ -171,8 +187,9 @@ Function PadUpdate(ui%)
 	If PadMute And (Not anyDown) Then PadMute = False
 	
 	For b = 1 To PAD_BUTTONS
-		PadNew(b) = PadRaw(b) And (Not PadNow(b)) And (Not PadMute)
+		PadNew(b) = PadRaw(b) And (Not PadWas(b)) And (Not PadMute)
 		PadNow(b) = PadRaw(b) And (Not PadMute)
+		PadWas(b) = PadNow(b)
 	Next
 	
 	;the mouse moved or a key was pressed
@@ -186,6 +203,17 @@ Function PadUpdate(ui%)
 	If mag > 0 Then PadActive = True
 	If anyDown Then PadActive = True
 	Local leftX# = PadStickX, leftY# = PadStickY, leftMag# = mag
+	
+	If PadKeys Then
+		If ui And keysSeen And PadActive Then
+			PadTypeKeys(leftX, leftY, leftMag)
+			PadLocked = True
+			PadWidgets = 0
+			PadMouseX = MouseX() : PadMouseY = MouseY()
+			Return
+		EndIf
+		PadKeys = False : PadTyped = ""
+	EndIf
 	
 	PadLocked = ui And PadLock And PadActive
 	
@@ -278,6 +306,28 @@ Function PadCursorTo(x#, y#)
 	MoveMouse PadCursorX, PadCursorY
 End Function
 
+;Whether the D-pad, or the stick, moves one step in this frame. It repeats while it is held.
+Function PadStep%(x#, y#, mag#, stick%)
+	Local dx% = PadNow(PAD_RIGHT) - PadNow(PAD_LEFT)
+	Local dy% = PadNow(PAD_DOWN) - PadNow(PAD_UP)
+	If stick And dx = 0 And dy = 0 And mag > 0.5 Then
+		If Abs(x) > Abs(y) Then dx = Sgn(x) Else dy = Sgn(y)
+	EndIf
+	If dx <> 0 Then dy = 0
+	If InvOpen And PadNow(PAD_LB) Then dx = 0 : dy = 0 ;chooses a quick slot
+	
+	Local changed% = (dx <> PadNavX Or dy <> PadNavY)
+	PadNavX = dx : PadNavY = dy
+	If dx = 0 And dy = 0 Then Return False
+	If changed Then
+		PadRepeat = PadTime + 400
+		Return True
+	EndIf
+	If PadTime < PadRepeat Then Return False
+	PadRepeat = PadTime + 110
+	Return True
+End Function
+
 Function PadCursor(x#, y#, mag#, dt#)
 	Local i%, best%, dx%, dy%, score#, bestScore#
 	
@@ -316,24 +366,8 @@ Function PadCursor(x#, y#, mag#, dt#)
 		Return
 	EndIf
 	
-	dx = PadNow(PAD_RIGHT) - PadNow(PAD_LEFT)
-	dy = PadNow(PAD_DOWN) - PadNow(PAD_UP)
-	If PadLocked And dx = 0 And dy = 0 And mag > 0.5 Then
-		If Abs(x) > Abs(y) Then dx = Sgn(x) Else dy = Sgn(y)
-	EndIf
-	If dx <> 0 Then dy = 0
-	
-	;repeats while it is held
-	Local changed% = (dx <> PadNavX Or dy <> PadNavY)
-	PadNavX = dx : PadNavY = dy
-	If dx = 0 And dy = 0 Then Return
-	If changed Then
-		PadRepeat = PadTime + 400
-	ElseIf PadTime >= PadRepeat Then
-		PadRepeat = PadTime + 110
-	Else
-		Return
-	EndIf
+	If Not PadStep(x, y, mag, PadLocked) Then Return
+	dx = PadNavX : dy = PadNavY
 	
 	Local mx# = ScaledMouseX(), my# = ScaledMouseY(), along#, across#, edge#
 	best = -1
@@ -387,7 +421,9 @@ End Function
 
 ;Marks the selected button. Called at the end of each frame, when everything else is drawn.
 Function DrawPadFocus()
-	If PadLocked Then
+	If PadKeys Then
+		DrawPadKeys()
+	ElseIf PadLocked Then
 		Local w% = PadWidgetAt(), n%
 		If w > -1 Then
 			Color 255, 180, 0
@@ -401,9 +437,14 @@ Function DrawPadFocus()
 End Function
 
 ;The buttons that do something with the selected item, shown at the bottom of the inventory
-Function DrawItemHint()
+Function DrawItemHint(quick% = False)
 	Local txt$ = "Double click: use      " + KeyName(Min(KEY_DROP, 210)) + ": drop"
-	If PadActive Then txt = "X: use      RB: drop      B: close"
+	If quick Then txt = txt + "      1-4: quick slot"
+	If PadActive Then
+		txt = "X: use      RB: drop      "
+		If quick Then txt = txt + "LB + D-pad: quick slot      "
+		txt = txt + "B: close"
+	EndIf
 	AASetFont Font1
 	Color 0, 0, 0
 	AAText(GraphicWidth / 2 + 1, GraphicHeight * 0.9 + 1, txt, True)
@@ -443,6 +484,154 @@ End Function
 Function PadAnyKey%()
 	PadUpdate(True)
 	Return PadAnyHit()
+End Function
+
+;--------------------------------------- on-screen keyboard ---------------------------------------
+
+Function PadOpenKeys()
+	PadKeys = True : PadKeysSeen = True
+	PadKeyCol = 0 : PadKeyRow = 1 : PadKeyShift = False
+	PadTyped = ""
+	PadRepeat = MilliSecs() + 400
+End Function
+
+;Call this for every text box, after drawing it. Clicking it with the controller opens the keyboard.
+Function PadTextBox(x%, y%, width%, height%)
+	PadKeysSeen = True
+	If PadMouseHit1 And (Not PadKeys) Then
+		If MouseOn(x, y, width, height) Then PadOpenKeys()
+	EndIf
+End Function
+
+Function PadKeyChar$(col%, row%)
+	Local keys$
+	Select row
+		Case 0 : keys = "1234567890"
+		Case 1 : keys = "qwertyuiop"
+		Case 2 : keys = "asdfghjkl-"
+		Case 3 : keys = "zxcvbnm_.,"
+	End Select
+	If PadKeyShift Then keys = Upper(keys)
+	Return Mid(keys, col + 1, 1)
+End Function
+
+;The keyboard takes all buttons, so nothing behind it is clicked
+Function PadTypeKeys(x#, y#, mag#)
+	If PadStep(x, y, mag, True) Then
+		PadKeyCol = (PadKeyCol + PadNavX + 10) Mod 10
+		PadKeyRow = (PadKeyRow + PadNavY + 4) Mod 4
+	EndIf
+	If PadNew(PAD_A) Then PadTyped = PadTyped + PadKeyChar(PadKeyCol, PadKeyRow)
+	If PadNew(PAD_X) Then PadTyped = PadTyped + Chr(8)
+	If PadNew(PAD_Y) Then PadTyped = PadTyped + " "
+	If PadNew(PAD_LB) Then PadKeyShift = Not PadKeyShift
+	If PadNew(PAD_START) Then
+		If ConsoleOpen Then PadEnter = True Else PadKeys = False
+	EndIf
+	
+	Local back% = PadNew(PAD_B)
+	If back Then PadKeys = False
+	For b% = 1 To PAD_BUTTONS
+		PadNow(b) = False : PadNew(b) = False
+	Next
+	If back And ConsoleOpen Then PadNew(PAD_B) = True ;closes the console as well
+End Function
+
+;The next character, like GetKey
+Function PadTypedKey%()
+	If PadTyped = "" Then Return 0
+	Local key% = Asc(Left(PadTyped, 1))
+	PadTyped = Mid(PadTyped, 2)
+	Return key
+End Function
+
+Function DrawPadKeys()
+	Local col%, row%, s# = MenuScale, size# = 46 * MenuScale, kx#, ky#
+	Local width# = size * 10 + 24 * s, height# = size * 4 + 54 * s
+	Local x# = (GraphicWidth - width) / 2, y# = GraphicHeight - height - 20 * s
+	If ConsoleOpen Then y = y - 300 * s
+	
+	DrawFrame(x, y, width, height)
+	For row = 0 To 3
+		For col = 0 To 9
+			kx = x + 12 * s + col * size : ky = y + 12 * s + row * size
+			Color 60, 60, 60
+			If col = PadKeyCol And row = PadKeyRow Then Color 255, 180, 0
+			Rect(kx + 2, ky + 2, size - 4, size - 4)
+			Color 255, 255, 255
+			If col = PadKeyCol And row = PadKeyRow Then Color 0, 0, 0
+			AASetFont Font1
+			AAText(kx + size / 2, ky + size / 2, PadKeyChar(col, row), True, True)
+		Next
+	Next
+	
+	Local txt$ = "Start: done"
+	If ConsoleOpen Then txt = "Start: run"
+	Color 200, 200, 200
+	AASetFont FontTiny
+	AAText(x + width / 2, y + height - 24 * s, "A: type  X: delete  Y: space  LB: ABC  " + txt, True, True)
+	Color 255, 255, 255
+	AASetFont Font1
+End Function
+
+;Clicking both sticks opens the console
+Function PadConsoleHit%()
+	If PadUI Then Return False
+	Return PadNow(PAD_L3) And PadNow(PAD_R3) And (PadNew(PAD_L3) Or PadNew(PAD_R3))
+End Function
+
+;--------------------------------------- rumble ---------------------------------------
+
+;Shakes the controller. low is the heavy motor, high the light one, both from 0 to 1.
+Function PadShake(low#, high#, ms%)
+	If MilliSecs() < RumbleEnd And RumbleLow + RumbleHigh > low + high Then Return
+	RumbleLow = low : RumbleHigh = high
+	RumbleEnd = MilliSecs() + ms
+End Function
+
+;Once per frame
+Function UpdateRumble()
+	Local low#, high#, dist#, now% = MilliSecs()
+	
+	If (Not MainMenuOpen) And FPSfactor > 0 Then
+		;getting hurt
+		If Injuries - RumbleInjuries > 0.05 Then PadShake(Min(0.5 + (Injuries - RumbleInjuries) * 0.3, 1.0), 0.5, 250)
+		RumbleInjuries = Injuries
+		If KillTimer < 0 And (Not RumbleDead) Then PadShake(1.0, 0.8, 900)
+		RumbleDead = (KillTimer < 0)
+		
+		;a heartbeat when SCP-173 is close, faster the closer it is
+		If Curr173 <> Null And KillTimer >= 0 Then
+			dist = EntityDistance(Collider, Curr173\Collider)
+			If Curr173\Idle = 0 And dist < 6.0 Then
+				If RumbleBeat > 0 And now >= RumbleBeat Then
+					PadShake(0.2 + 0.4 * (1.0 - dist / 6.0), 0, 110)
+					RumbleBeat = -(now + 400 + dist * 130)
+				ElseIf RumbleBeat <= 0 And now >= -RumbleBeat Then
+					PadShake(0.3 + 0.6 * (1.0 - dist / 6.0), 0, 110)
+					RumbleBeat = now + 220
+				EndIf
+			EndIf
+		EndIf
+		
+		;explosions, earthquakes and everything else that shakes the camera
+		low = Min(Max(CameraShake, 0) / 10.0, 1.0)
+		high = low * 0.6
+		If now < RumbleEnd Then low = Max(low, RumbleLow) : high = Max(high, RumbleHigh)
+	EndIf
+	
+	If (Not PadActive) Or (Not PadEnabled) Then low = 0 : high = 0
+	low = low * PadRumble : high = high * PadRumble
+	If low < 0.03 And high < 0.03 Then
+		If RumbleSentLow + RumbleSentHigh = 0 Then Return
+		low = 0 : high = 0
+	ElseIf Abs(low - RumbleSentLow) + Abs(high - RumbleSentHigh) < 0.05 And now - RumbleSentTime < 100 Then
+		Return
+	EndIf
+	
+	;it stops on its own if the game doesn't ask again
+	If PadConnected > 0 Then JoyRumble low, high, 200, PadPort
+	RumbleSentLow = low : RumbleSentHigh = high : RumbleSentTime = now
 End Function
 
 ;--------------------------------------- in the game ---------------------------------------
@@ -534,7 +723,8 @@ End Function
 ;The controller tab of both options menus. sx and sw are the position and the width of the sliders.
 Function DrawPadOptions(x%, y%, sx%, sw%, columns%, tx%, ty%, tw%, th%)
 	Local i%, s# = MenuScale, name$, row% = 28
-	If columns = 1 Then row = 24 ;the pause menu has less room
+	If columns = 1 Then row = 21 ;the pause menu has less room
+	AATextLimit = sx - x - 5 * s
 	
 	Color 255, 255, 255
 	If PadConnected > 0 Then
@@ -577,16 +767,25 @@ Function DrawPadOptions(x%, y%, sx%, sw%, columns%, tx%, ty%, tw%, th%)
 	PadLock = DrawTick(sx, y, PadLock)
 	If MouseOn(sx, y, 20 * s, 20 * s) Then DrawOptionsTooltip(tx, ty, tw, th, "padlock")
 	
+	y = y + row * s
+	Local rumble# = PadRumble
+	PadRumble = SlideBar(sx, y, sw, PadRumble * 100.0) / 100.0
+	If Abs(PadRumble - rumble) > 0.005 And PadConnected > 0 Then JoyRumble PadRumble, PadRumble * 0.5, 150, PadPort
+	Color 255, 255, 255
+	AAText(x, y, "Rumble:")
+	If MouseOn(sx, y, sw + 14, 20) Then DrawOptionsTooltip(tx, ty, tw, th, "padrumble")
+	
 	y = y + (row + 4) * s
 	Local rows% = Ceil(PAD_ACTIONS / Float(columns)), bx%, by%, rowHeight% = 22
-	If columns = 1 Then rowHeight = 19
+	If columns = 1 Then rowHeight = 18
+	AATextLimit = 140 * s
 	For i = 1 To PAD_ACTIONS
 		bx = x + ((i - 1) / rows) * 280 * s
 		by = y + ((i - 1) Mod rows) * rowHeight * s
 		Color 255, 255, 255
 		AAText(bx, by, PadActionName(i))
-		DrawPadBind(bx + 145 * s, by, 120 * s, 20 * s, i)
-		If MouseOn(bx + 145 * s, by, 120 * s, 20 * s) Then DrawOptionsTooltip(tx, ty, tw, th, "padbinds")
+		DrawPadBind(bx + 145 * s, by, 120 * s, (rowHeight - 1) * s, i)
+		If MouseOn(bx + 145 * s, by, 120 * s, (rowHeight - 1) * s) Then DrawOptionsTooltip(tx, ty, tw, th, "padbinds")
 	Next
 	
 	If columns = 1 Then
@@ -596,8 +795,9 @@ Function DrawPadOptions(x%, y%, sx%, sw%, columns%, tx%, ty%, tw%, th%)
 	EndIf
 	If DrawButton(bx, by, 130 * s, 28 * s, "Defaults", False) Then
 		DefaultPadBinds()
-		PadSens = 0.5 : PadDeadZone = 0.2 : PadInvert = False : PadLock = True
+		PadSens = 0.5 : PadDeadZone = 0.2 : PadInvert = False : PadLock = True : PadRumble = 1.0
 	EndIf
+	AATextLimit = 0
 End Function
 
 Function DrawPadBind(x%, y%, width%, height%, action%)
@@ -622,6 +822,9 @@ Function DrawPadBind(x%, y%, width%, height%, action%)
 		Color 0, 255, 0
 		txt = "Press..."
 	EndIf
+	Local oldLimit# = AATextLimit
+	AATextLimit = width - 6
 	AAText(x + width / 2, y + height / 2, txt, True, True)
+	AATextLimit = oldLimit
 	Color 255, 255, 255
 End Function

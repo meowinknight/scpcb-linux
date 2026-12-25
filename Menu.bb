@@ -239,7 +239,7 @@ Function UpdateMainMenu()
 				Case 2
 					CurrLoadGamePage = 0
 					MainMenuTab = 0
-				Case 3,5,6,7,8 ;save the options
+				Case 3,5,6,7,8,9 ;save the options
 					SaveOptionsINI()
 					
 					UserTrackCheck% = 0
@@ -281,6 +281,7 @@ Function UpdateMainMenu()
 				
 				AAText (x + 20 * MenuScale, y + 20 * MenuScale, "Name:")
 				CurrSave = InputBox(x + 150 * MenuScale, y + 15 * MenuScale, 200 * MenuScale, 30 * MenuScale, CurrSave, 1)
+				PadTextBox(x + 150 * MenuScale, y + 15 * MenuScale, 200 * MenuScale, 30 * MenuScale)
 				CurrSave = Left(CurrSave, 15)
 				CurrSave = Replace(CurrSave,":","")
 				CurrSave = Replace(CurrSave,".","")
@@ -297,6 +298,7 @@ Function UpdateMainMenu()
 				If SelectedMap = "" Then
 					AAText (x + 20 * MenuScale, y + 60 * MenuScale, "Map seed:")
 					RandomSeed = Left(InputBox(x+150*MenuScale, y+55*MenuScale, 200*MenuScale, 30*MenuScale, RandomSeed, 3),15)	
+					PadTextBox(x+150*MenuScale, y+55*MenuScale, 200*MenuScale, 30*MenuScale)
 				Else
 					AAText (x + 20 * MenuScale, y + 60 * MenuScale, "Selected map:")
 					Color (255, 255, 255)
@@ -388,13 +390,7 @@ Function UpdateMainMenu()
 					
 					SeedRnd GenerateSeedNumber(RandomSeed)
 					
-					Local SameFound% = False
-					
-					For  i% = 1 To SaveGameAmount
-						If SaveGames(i - 1) = CurrSave Then SameFound = SameFound + 1
-					Next
-						
-					If SameFound > 0 Then CurrSave = CurrSave + " (" + (SameFound + 1) + ")"
+					CurrSave = UnusedSaveName(CurrSave)
 					
 					LoadEntities()
 					LoadAllSounds()
@@ -482,10 +478,12 @@ Function UpdateMainMenu()
 								Color 255,255,255
 							EndIf
 							
+							AASetFont Font1Small
 							AAText(x + 20 * MenuScale, y + 10 * MenuScale, SaveGames(i - 1))
 							AAText(x + 20 * MenuScale, y + (10+18) * MenuScale, SaveGameTime(i - 1)) ;y + (10+23) * MenuScale
 							AAText(x + 120 * MenuScale, y + (10+18) * MenuScale, SaveGameDate(i - 1))
 							AAText(x + 20 * MenuScale, y + (10+36) * MenuScale, SaveGameVersion(i - 1))
+							AASetFont Font1
 							
 							If SaveMSG = "" Then
 								If SaveGameVersion(i - 1) <> CompatibleNumber And SaveGameVersion(i - 1) <> "1.3.10" Then
@@ -497,7 +495,7 @@ Function UpdateMainMenu()
 										LoadEntities()
 										LoadAllSounds()
 										LoadGame(SavePath + SaveGames(i - 1) + "\")
-										CurrSave = SaveGames(i - 1)
+										CurrSave = BaseSaveName(SaveGames(i - 1)) ;quick saves go into the normal slot
 										InitLoadGame()
 										MainMenuOpen = False
 									EndIf
@@ -549,7 +547,7 @@ Function UpdateMainMenu()
 				
 				
 				;[End Block]
-			Case 3,5,6,7,8 ;options
+			Case 3,5,6,7,8,9 ;options
 				;[Block]
 				
 				x = 159 * MenuScale
@@ -568,26 +566,11 @@ Function UpdateMainMenu()
 				height = 60 * MenuScale
 				DrawFrame(x, y, width, height)
 				
-				Color 0,255,0
-				If MainMenuTab = 3
-					i = 0
-				Else
-					i = MainMenuTab - 4
-				EndIf
-				Rect(x+(10+i*112)*MenuScale,y+10*MenuScale,112*MenuScale,(height/2)+10*MenuScale,True)
-				
-				Color 255,255,255
-				If DrawButton(x+15*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "GRAPHICS", False) Then MainMenuTab = 3
-				If DrawButton(x+127*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "AUDIO", False) Then MainMenuTab = 5
-				If DrawButton(x+239*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "CONTROLS", False) Then MainMenuTab = 6
-				If DrawButton(x+351*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "ADVANCED", False) Then MainMenuTab = 7
-				If DrawButton(x+463*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "CONTROLLER", False) Then MainMenuTab = 8
-				
-				Local padTabNew% = PadTab(i, 5)
-				If padTabNew <> i Then
-					MainMenuTab = padTabNew + 4
-					If MainMenuTab = 4 Then MainMenuTab = 3
-				EndIf
+				i = MainMenuTab - 4
+				If MainMenuTab = 3 Then i = 0
+				i = OptionTabs(x+10*MenuScale, y+15*MenuScale, 560*MenuScale, height/2, i)
+				MainMenuTab = i + 4
+				If i = 0 Then MainMenuTab = 3
 				
 				AASetFont Font1
 				y = y + 70 * MenuScale
@@ -604,8 +587,13 @@ Function UpdateMainMenu()
 				
 				;DrawOptionsTooltip(tx,ty,tw,th,"")
 				
-				If MainMenuTab = 8 ;Controller
-					height = 365 * MenuScale
+				AATextLimit = 285*MenuScale
+				If MainMenuTab = 9 ;Game
+					height = 250 * MenuScale
+					DrawFrame(x, y, width, height)
+					DrawGameOptions(x + 20*MenuScale, y + 25*MenuScale, x + 310*MenuScale, 150*MenuScale, tx, ty, tw, th)
+				ElseIf MainMenuTab = 8 ;Controller
+					height = 395 * MenuScale
 					DrawFrame(x, y, width, height)
 					DrawPadOptions(x + 20*MenuScale, y + 20*MenuScale, x + 310*MenuScale, 150*MenuScale, 2, tx, ty, tw, th)
 				ElseIf MainMenuTab = 3 ;Graphics
@@ -861,27 +849,38 @@ Function UpdateMainMenu()
 					AAText(x + 20 * MenuScale, y, "Control configuration:")
 					y = y + 10*MenuScale
 					
+					AATextLimit = 125*MenuScale
 					AAText(x + 20 * MenuScale, y + 20 * MenuScale, "Move Forward")
 					InputBox(x + 160 * MenuScale, y + 20 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_UP,210)),5)		
+					AATextLimit = 125*MenuScale
 					AAText(x + 20 * MenuScale, y + 40 * MenuScale, "Strafe Left")
 					InputBox(x + 160 * MenuScale, y + 40 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_LEFT,210)),3)	
+					AATextLimit = 125*MenuScale
 					AAText(x + 20 * MenuScale, y + 60 * MenuScale, "Move Backward")
 					InputBox(x + 160 * MenuScale, y + 60 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_DOWN,210)),6)				
+					AATextLimit = 125*MenuScale
 					AAText(x + 20 * MenuScale, y + 80 * MenuScale, "Strafe Right")
 					InputBox(x + 160 * MenuScale, y + 80 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_RIGHT,210)),4)	
+					AATextLimit = 125*MenuScale
 					AAText(x + 20 * MenuScale, y + 100 * MenuScale, "Quick Save")
 					InputBox(x + 160 * MenuScale, y + 100 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_SAVE,210)),11)
 					
+					AATextLimit = 185*MenuScale
 					AAText(x + 280 * MenuScale, y + 20 * MenuScale, "Manual Blink")
 					InputBox(x + 470 * MenuScale, y + 20 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_BLINK,210)),7)				
+					AATextLimit = 185*MenuScale
 					AAText(x + 280 * MenuScale, y + 40 * MenuScale, "Sprint")
 					InputBox(x + 470 * MenuScale, y + 40 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_SPRINT,210)),8)
+					AATextLimit = 185*MenuScale
 					AAText(x + 280 * MenuScale, y + 60 * MenuScale, "Open/Close Inventory")
 					InputBox(x + 470 * MenuScale, y + 60 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_INV,210)),9)
+					AATextLimit = 185*MenuScale
 					AAText(x + 280 * MenuScale, y + 80 * MenuScale, "Crouch")
 					InputBox(x + 470 * MenuScale, y + 80 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CROUCH,210)),10)	
+					AATextLimit = 185*MenuScale
 					AAText(x + 280 * MenuScale, y + 100 * MenuScale, "Open/Close Console")
 					InputBox(x + 470 * MenuScale, y + 100 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CONSOLE,210)),12)
+					AATextLimit = 185*MenuScale
 					AAText(x + 280 * MenuScale, y + 120 * MenuScale, "Drop Item")
 					InputBox(x + 470 * MenuScale, y + 120 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_DROP,210)),13)
 					
@@ -1016,7 +1015,7 @@ Function UpdateMainMenu()
 							;Next
 						EndIf
 						InitAAFont()
-						Font1% = AALoadFont("GFX\font\cour\Courier New.ttf", Int(18 * (GraphicHeight / 1024.0)), 0,0,0)
+						LoadTextFonts()
 						Font2% = AALoadFont("GFX\font\courbd\Courier New.ttf", Int(58 * (GraphicHeight / 1024.0)), 0,0,0)
 						Font3% = AALoadFont("GFX\font\DS-DIGI\DS-Digital.ttf", Int(22 * (GraphicHeight / 1024.0)), 0,0,0)
 						Font4% = AALoadFont("GFX\font\DS-DIGI\DS-Digital.ttf", Int(60 * (GraphicHeight / 1024.0)), 0,0,0)
@@ -1633,8 +1632,23 @@ End Function
 
 
 
+;Adds a number if a save, or an autosave, with this name exists
+Function UnusedSaveName$(name$)
+	Local i%, number% = 1, found%, result$ = name
+	Repeat
+		found = False
+		For i = 1 To SaveGameAmount
+			If Lower(BaseSaveName(SaveGames(i - 1))) = Lower(result) Then found = True
+		Next
+		If Not found Then Return result
+		number = number + 1
+		result = name + " (" + number + ")"
+	Forever
+End Function
+
 Function rInput$(aString$)
 	Local value% = GetKey()
+	If value = 0 Then value = PadTypedKey()
 	Local length% = Len(aString$)
 	
 	If value = 8 Then
@@ -1677,7 +1691,11 @@ Function InputBox$(x%, y%, width%, height%, Txt$, ID% = 0)
 		If (MilliSecs2() Mod 800) < 400 Then Rect (x + width / 2 + AAStringWidth(Txt) / 2 + 2, y + height / 2 - 5, 2, 12)
 	EndIf	
 	
+	Local oldLimit# = AATextLimit
+	AATextLimit = width - 6
+	If SelectedInputBox = ID Then AATextLimit = 0
 	AAText(x + width / 2, y + height / 2, Txt, True, True)
+	AATextLimit = oldLimit
 	
 	Return Txt
 End Function
@@ -1708,7 +1726,10 @@ Function DrawButton%(x%, y%, width%, height%, txt$, bigfont% = True, waitForMous
 	Color (255, 255, 255)
 	If usingAA Then
 		If bigfont Then AASetFont Font2 Else AASetFont Font1
+		Local oldLimit# = AATextLimit
+		AATextLimit = width - 8
 		AAText(x + width / 2, y + height / 2, txt, True, True)
+		AATextLimit = oldLimit
 	Else
 		If bigfont Then SetFont Font2 Else SetFont Font1
 		Text(x + width / 2, y + height / 2, txt, True, True)
@@ -2052,6 +2073,8 @@ Function DrawOptionsTooltip(x%,y%,width%,height%,option$,value#=0,ingame%=False)
 	Local txt$ = ""
 	Local txt2$ = "", R% = 0, G% = 0, B% = 0
 	Local usetestimg% = False, extraspace% = 0
+	Local oldLimit# = AATextLimit
+	AATextLimit = 0
 	
 	AASetFont Font1
 	Color 255,255,255
@@ -2167,6 +2190,16 @@ Function DrawOptionsTooltip(x%,y%,width%,height%,option$,value#=0,ingame%=False)
 			txt = "Pushing the right stick up looks down, and the other way around."
 		Case "padlock"
 			txt = "Menus have no cursor. The left stick and the D-pad go straight from one button to the next. Moving the mouse brings the cursor back."
+		Case "padrumble"
+			txt = "How strongly the controller vibrates. All the way to the left turns it off."
+		Case "fov"
+			txt = "How much you see at once, in degrees from the left to the right edge of the screen. The original game uses 90."
+		Case "textsize"
+			txt = "The size of the text in menus and messages. Text that doesn't fit into its place stays smaller."
+		Case "holdtoggle"
+			txt = Chr(34)+"Hold"+Chr(34)+" only works while you hold the button. "+Chr(34)+"Toggle"+Chr(34)+" switches with each press. Sprinting also ends when you stop or run out of breath."
+		Case "autosave"
+			txt = "Saves into a slot of its own, next to your normal save. Only on difficulties that allow saving anywhere, and never while something is after you."
 		Case "padbinds"
 			txt = "Select an action, then press the new button for it. If the button is already in use, the two actions swap buttons."
 			;[End Block]
@@ -2218,6 +2251,7 @@ Function DrawOptionsTooltip(x%,y%,width%,height%,option$,value#=0,ingame%=False)
 		EndIf
 	EndIf
 	
+	AATextLimit = oldLimit
 End Function
 
 Function DrawMapCreatorTooltip(x%,y%,width%,height%,mapname$)

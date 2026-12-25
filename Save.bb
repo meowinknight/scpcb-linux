@@ -9,6 +9,8 @@ Function SaveGame(file$)
 	If KillTimer < 0 Then Return
 	
 	GameSaved = True
+	LastSave = file
+	AutosaveTime = 0
 	
 	Local x%, y%, i%, temp%
 	Local n.NPCs, r.Rooms, do.Doors
@@ -452,7 +454,12 @@ Function SaveGame(file$)
 	WriteByte f, Wearing714
 	CloseFile f
 	
-	If Not MenuOpen Then
+	If AutosaveRunning Then
+		If MsgTimer <= 0 Then
+			Msg = "Autosaved."
+			MsgTimer = 70 * 2
+		EndIf
+	ElseIf Not MenuOpen Then
 		If SelectedDifficulty\saveType = SAVEONSCREENS Then
 			PlaySound_Strict(LoadTempSound("SFX\General\Save2.ogg"))
 		Else
@@ -478,6 +485,8 @@ Function LoadGame(file$)
 	DebugHUD = False
 	
 	GameSaved = True
+	LastSave = file
+	AutosaveTime = 0
 	
 	Local x#, y#, z#, i%, temp%, strtemp$, r.Rooms, id%, n.NPCs, do.Doors
 	Local f% = ReadFile(file + "save.txt")
@@ -1273,6 +1282,8 @@ Function LoadGameQuick(file$)
 	
 	DebugHUD = False
 	GameSaved = True
+	LastSave = file
+	AutosaveTime = 0
 	NoTarget = False
 	InfiniteStamina = False
 	IsZombie% = False

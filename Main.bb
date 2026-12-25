@@ -108,6 +108,7 @@ Global Bit16Mode = GetINIInt(OptionFile, "options", "16bit")
 
 Include "AAText.bb"
 Include "Controller.bb"
+Include "Extras.bb"
 
 If LauncherEnabled Then 
 	AspectRatioRatio = 1.0
@@ -229,7 +230,7 @@ InitAAFont()
 ;don't match their "internal name" (i.e. their display name in applications
 ;like Word and such). As a workaround, I moved the files and renamed them so they
 ;can load without FastText.
-Font1% = AALoadFont("GFX\font\cour\Courier New.ttf", Int(19 * (GraphicHeight / 1024.0)), 0,0,0)
+LoadTextFonts()
 Font2% = AALoadFont("GFX\font\courbd\Courier New.ttf", Int(58 * (GraphicHeight / 1024.0)), 0,0,0)
 Font3% = AALoadFont("GFX\font\DS-DIGI\DS-Digital.ttf", Int(22 * (GraphicHeight / 1024.0)), 0,0,0)
 Font4% = AALoadFont("GFX\font\DS-DIGI\DS-Digital.ttf", Int(60 * (GraphicHeight / 1024.0)), 0,0,0)
@@ -269,6 +270,7 @@ Global KEY_SAVE = GetINIInt(OptionFile, "binds", "Save key")
 Global KEY_CONSOLE = GetINIInt(OptionFile, "binds", "Console key")
 Global KEY_DROP = GetINIInt(OptionFile, "binds", "Drop key", 34)
 Global DropHit%
+Global QuickHit% = -1, QuickPending% = -1
 
 Global MouseSmooth# = GetINIFloat(OptionFile,"options", "mouse smoothing", 1.0)
 
@@ -564,12 +566,13 @@ Function UpdateConsole()
 		SelectedInputBox = 2
 		Local oldConsoleInput$ = ConsoleInput
 		ConsoleInput = InputBox(x, y + height, width, 30*MenuScale, ConsoleInput, 2)
+		PadTextBox(x, y + height, width, 30*MenuScale)
 		If oldConsoleInput<>ConsoleInput Then
 			ConsoleReissue = Null
 		EndIf
 		ConsoleInput = Left(ConsoleInput, 100)
 		
-		If KeyHit(28) And ConsoleInput <> "" Then
+		If (KeyHit(28) Or PadEnter) And ConsoleInput <> "" Then
 			ConsoleReissue = Null
 			ConsoleScroll = 0
 			CreateConsoleMsg(ConsoleInput,255,255,0,True)
@@ -2394,6 +2397,7 @@ Function UseDoor(d.Doors, showmsg%=True, playsfx%=True)
 	Local sound = 0
 	;If d\dir = 1 Then sound = 0 Else sound=Rand(0, 2)
 	If d\dir = 1 Then sound=Rand(0, 1) Else sound=Rand(0, 2)
+	If d\dir = 1 And playsfx And EntityDistance(Collider, d\obj) < 6.0 Then PadShake(0.45, 0.2, 400)
 	
 	If playsfx=True Then
 		If d\open Then
@@ -2812,6 +2816,7 @@ Global I_Zone.MapZones = New MapZones
 
 Repeat
 	
+	AATextLimit = 0
 	Cls
 	
 	CurTime = MilliSecs2()
@@ -2856,8 +2861,13 @@ Repeat
 		
 		MouseHit2 = MouseHit(2) Or PadMouseHit2
 		
-		DropHit = KeyHit(KEY_DROP) Or PadHit(PADACT_DROP) Or PadDropHit()
-		If ConsoleOpen Or MenuOpen Or MainMenuOpen Then DropHit = False
+		;menus need the key presses for themselves
+		DropHit = False : QuickHit = -1
+		If (Not ConsoleOpen) And (Not MenuOpen) And (Not MainMenuOpen) Then
+			DropHit = KeyHit(KEY_DROP) Or PadHit(PADACT_DROP) Or PadDropHit()
+			QuickHit = QuickPressed()
+			UpdateSprint()
+		EndIf
 		
 		If (Not MouseDown1) And (Not MouseHit1) Then GrabbedEntity = 0
 	Else
@@ -3175,6 +3185,8 @@ Repeat
 		EndIf
 		
 		If DropHit And SelectedItem <> Null And (Not PadUI) And (Not InvOpen) And OtherOpen = Null Then DropHeldItem()
+		UpdateQuickSlots()
+		UpdateAutosave()
 		
 		If KeyHit(KEY_SAVE) Or PadHit(PADACT_SAVE) Then
 			If SelectedDifficulty\saveType = SAVEANYWHERE Then
@@ -3237,7 +3249,7 @@ Repeat
 			If MouseHit2 Then SelectedMonitor = Null
 		EndIf
 		
-		If KeyHit(KEY_CONSOLE) Or (ConsoleOpen And PadBackHit()) Then
+		If KeyHit(KEY_CONSOLE) Or (ConsoleOpen And PadBackHit()) Or PadConsoleHit() Then
 			If CanOpenConsole
 				If ConsoleOpen Then
 					UsedConsole = True
@@ -3248,6 +3260,7 @@ Repeat
 				EndIf
 				ConsoleOpen = (Not ConsoleOpen)
 				FlushKeys()
+				If ConsoleOpen And PadActive Then PadOpenKeys()
 			EndIf
 		EndIf
 		
@@ -3287,6 +3300,7 @@ Repeat
 				EndIf
 			EndIf
 			
+			AATextLimit = GraphicWidth - 40
 			If (Not temp%)
 				Color 0,0,0
 				AAText((GraphicWidth / 2)+1, (GraphicHeight / 2) + 201, Msg, True, False, Min(MsgTimer / 2, 255)/255.0)
@@ -3304,6 +3318,7 @@ Repeat
 				EndIf
 				AAText((GraphicWidth / 2), (GraphicHeight * 0.94), Msg, True, False, Min(MsgTimer / 2, 255)/255.0)
 			EndIf
+			AATextLimit = 0
 			MsgTimer=MsgTimer-FPSfactor2 
 		End If
 		
@@ -3316,6 +3331,7 @@ Repeat
 		;UpdateSaveMSG()
 	End If
 	
+	UpdateRumble()
 	DrawPadFocus()
 	
 	If BorderlessWindowed Then
@@ -4096,7 +4112,7 @@ Function MovePlayer()
 	Local temp#
 	
 	If PlayerRoom\RoomTemplate\Name<>"pocketdimension" Then 
-		If (KeyDown(KEY_SPRINT) Or PadDown(PADACT_SPRINT)) Then
+		If SprintDown() Then
 			If Stamina < 5 Then
 				temp = 0
 				If WearingGasMask>0 Or Wearing1499>0 Then temp=1
@@ -4141,7 +4157,7 @@ Function MovePlayer()
 	If (Not NoClip) Then 
 		If ((MoveKeyDown(KEY_DOWN) Or MoveKeyDown(KEY_UP)) Or (MoveKeyDown(KEY_RIGHT) Or MoveKeyDown(KEY_LEFT)) And Playable) Or ForceMove>0 Then
 			
-			If Crouch = 0 And ((KeyDown(KEY_SPRINT) Or PadDown(PADACT_SPRINT))) And Stamina > 0.0 And (Not IsZombie) Then
+			If Crouch = 0 And (SprintDown()) And Stamina > 0.0 And (Not IsZombie) Then
 				Sprint = 2.5
 				Stamina = Stamina - FPSfactor * 0.4 * StaminaEffect
 				If Stamina <= 0 Then Stamina = -20.0
@@ -4200,14 +4216,14 @@ Function MovePlayer()
 			EndIf	
 		EndIf
 	Else ;noclip on
-		If ((KeyDown(KEY_SPRINT) Or PadDown(PADACT_SPRINT))) Then 
+		If (SprintDown()) Then 
 			Sprint = 2.5
 		ElseIf (KeyDown(KEY_CROUCH) Or PadDown(PADACT_CROUCH))
 			Sprint = 0.5
 		EndIf
 	EndIf
 	
-	If (KeyHit(KEY_CROUCH) Or PadHit(PADACT_CROUCH)) And Playable Then Crouch = (Not Crouch)
+	UpdateCrouch()
 	
 	Local temp2# = (Speed * Sprint) / (1.0+CrouchState)
 	
@@ -4372,6 +4388,7 @@ Function MovePlayer()
 		If HeartBeatTimer <= 0 Then
 			tempchn = PlaySound_Strict (HeartBeatSFX)
 			ChannelVolume tempchn, HeartBeatVolume*SFXVolume#
+			PadShake(HeartBeatVolume*0.5, 0, 110)
 			
 			HeartBeatTimer = 70.0*(60.0/Max(HeartBeatRate,1.0))
 		Else
@@ -4390,7 +4407,7 @@ Function MouseLook()
 	CameraShake = Max(CameraShake - (FPSfactor / 10), 0)
 	
 	;CameraZoomTemp = CurveValue(CurrCameraZoom,CameraZoomTemp, 5.0)
-	CameraZoom(Camera, Min(1.0+(CurrCameraZoom/400.0),1.1))
+	CameraZoom(Camera, Min(1.0+(CurrCameraZoom/400.0),1.1)*FOVZoom())
 	CurrCameraZoom = Max(CurrCameraZoom - FPSfactor, 0)
 	
 	If KillTimer >= 0 And FallTimer >=0 Then
@@ -5360,6 +5377,7 @@ Function DrawGUI()
 				If (SelectedItem <> Inventory(n) Or isMouseOn) Then 
 					DrawImage(Inventory(n)\invimg, x + width / 2 - 32, y + height / 2 - 32)
 				EndIf
+				DrawQuickLabel(Inventory(n)\itemtemplate\name, x + 5, y + 4)
 			EndIf
 			
 			If Inventory(n) <> Null And SelectedItem <> Inventory(n) Then
@@ -5412,7 +5430,10 @@ Function DrawGUI()
 		Next
 		
 		If SelectedItem = Null And MouseSlot <> 66 Then
-			If Inventory(MouseSlot) <> Null Then DrawItemHint()
+			If Inventory(MouseSlot) <> Null Then
+				DrawItemHint(True)
+				If QuickHit > -1 Then SetQuickSlot(QuickHit, Inventory(MouseSlot)\itemtemplate\name)
+			EndIf
 		EndIf
 		If DropHit And SelectedItem = Null And MouseSlot <> 66 Then
 			SelectedItem = Inventory(MouseSlot)
@@ -7247,15 +7268,7 @@ Function DrawMenu()
 				TextureLodBias TextureFloat#
 			EndIf
 			
-			Color 0,255,0
-			Rect(x+((OptionsMenu-1)*87-10)*MenuScale,y-5*MenuScale,92*MenuScale,40*MenuScale,True)
-			
-			If DrawButton(x-5*MenuScale,y,82*MenuScale,30*MenuScale,"GRAPHICS",False) Then OptionsMenu = 1
-			If DrawButton(x+82*MenuScale,y,82*MenuScale,30*MenuScale,"AUDIO",False) Then OptionsMenu = 2
-			If DrawButton(x+169*MenuScale,y,82*MenuScale,30*MenuScale,"CONTROLS",False) Then OptionsMenu = 3
-			If DrawButton(x+256*MenuScale,y,82*MenuScale,30*MenuScale,"ADVANCED",False) Then OptionsMenu = 4
-			If DrawButton(x+343*MenuScale,y,82*MenuScale,30*MenuScale,"CONTROLLER",False) Then OptionsMenu = 5
-			OptionsMenu = PadTab(OptionsMenu - 1, 5) + 1
+			OptionsMenu = OptionTabs(x-5*MenuScale, y, 435*MenuScale, 30*MenuScale, OptionsMenu - 1) + 1
 			
 			Local tx# = (GraphicWidth/2)+(width/2)
 			Local ty# = y
@@ -7263,7 +7276,11 @@ Function DrawMenu()
 			Local th# = 150*MenuScale
 			
 			Color 255,255,255
+			AATextLimit = 262*MenuScale
 			Select OptionsMenu
+				Case 6 ;Game
+					AASetFont Font1
+					DrawGameOptions(x, y + 55*MenuScale, x + 250*MenuScale, 100*MenuScale, tx, ty, tw, th)
 				Case 5 ;Controller
 					AASetFont Font1
 					DrawPadOptions(x, y + 50*MenuScale, x + 250*MenuScale, 100*MenuScale, 1, tx, ty, tw, th)
@@ -7451,27 +7468,38 @@ Function DrawMenu()
 					y = y + 30*MenuScale
 					AAText(x, y, "Control configuration:")
 					
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 20 * MenuScale, "Move Forward")
 					InputBox(x + 200 * MenuScale, y + 20 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_UP,210)),5)		
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 40 * MenuScale, "Strafe Left")
 					InputBox(x + 200 * MenuScale, y + 40 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_LEFT,210)),3)	
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 60 * MenuScale, "Move Backward")
 					InputBox(x + 200 * MenuScale, y + 60 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_DOWN,210)),6)				
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 80 * MenuScale, "Strafe Right")
 					InputBox(x + 200 * MenuScale, y + 80 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_RIGHT,210)),4)
 					
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 100 * MenuScale, "Manual Blink")
 					InputBox(x + 200 * MenuScale, y + 100 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_BLINK,210)),7)				
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 120 * MenuScale, "Sprint")
 					InputBox(x + 200 * MenuScale, y + 120 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_SPRINT,210)),8)
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 140 * MenuScale, "Open/Close Inventory")
 					InputBox(x + 200 * MenuScale, y + 140 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_INV,210)),9)
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 160 * MenuScale, "Crouch")
 					InputBox(x + 200 * MenuScale, y + 160 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CROUCH,210)),10)
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 180 * MenuScale, "Quick Save")
 					InputBox(x + 200 * MenuScale, y + 180 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_SAVE,210)),11)	
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 200 * MenuScale, "Open/Close Console")
 					InputBox(x + 200 * MenuScale, y + 200 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CONSOLE,210)),12)
+					AATextLimit = 195*MenuScale
 					AAText(x, y + 220 * MenuScale, "Drop Item")
 					InputBox(x + 200 * MenuScale, y + 220 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_DROP,210)),13)
 					
@@ -7605,7 +7633,7 @@ Function DrawMenu()
 							;Next
 						EndIf
 						InitAAFont()
-						Font1% = AALoadFont("GFX\font\cour\Courier New.ttf", Int(18 * (GraphicHeight / 1024.0)), 0,0,0)
+						LoadTextFonts()
 						Font2% = AALoadFont("GFX\font\courbd\Courier New.ttf", Int(58 * (GraphicHeight / 1024.0)), 0,0,0)
 						Font3% = AALoadFont("GFX\font\DS-DIGI\DS-Digital.ttf", Int(22 * (GraphicHeight / 1024.0)), 0,0,0)
 						Font4% = AALoadFont("GFX\font\DS-DIGI\DS-Digital.ttf", Int(60 * (GraphicHeight / 1024.0)), 0,0,0)
@@ -7703,6 +7731,7 @@ Function DrawMenu()
 			EndIf
 		EndIf
 		
+		AATextLimit = 0
 		y = y+10
 		
 		If AchievementsMenu<=0 And OptionsMenu<=0 And QuitMSG<=0 Then
@@ -7723,7 +7752,7 @@ Function DrawMenu()
 							DrawLoading(0)
 							
 							MenuOpen = False
-							LoadGameQuick(SavePath + CurrSave + "\")
+							LoadGameQuick(LastSave)
 							
 							MoveMouse viewport_center_x,viewport_center_y
 							AASetFont Font1
@@ -7779,7 +7808,7 @@ Function DrawMenu()
 						DrawLoading(0)
 						
 						MenuOpen = False
-						LoadGameQuick(SavePath + CurrSave + "\")
+						LoadGameQuick(LastSave)
 						
 						MoveMouse viewport_center_x,viewport_center_y
 						AASetFont Font1
@@ -8002,6 +8031,7 @@ Function LoadEntities()
 	EntityBlend (Light, 1)
 	EntityOrder Light, -1002
 	MoveEntity(Light, 0, 0, 1.0)
+	ApplyFOV()
 	HideEntity Light
 	
 	Collider = CreatePivot()
@@ -8708,6 +8738,7 @@ Function NullGame(playbuttonsfx%=True)
 	RoomTempID = 0
 	
 	GameSaved = 0
+	AutosaveTime = 0
 	
 	HideDistance# = 15.0
 	
@@ -11199,6 +11230,104 @@ Function DropHeldItem()
 	SelectedItem = Null
 End Function
 
+;--------------------------------------- quick slots ---------------------------------------
+
+;Four items to take out without opening the inventory, with the D-pad or the keys 1 to 4. They
+;are remembered by name, so they still work after loading a game.
+
+;The slot that was asked for in this frame, -1 if none
+Function QuickPressed%()
+	Local i%, slot% = -1
+	If SelectedItem <> Null And (Not InvOpen) Then
+		;the radio uses the same buttons
+		If Instr(SelectedItem\itemtemplate\tempname, "radio") Then Return -1
+	EndIf
+	For i = 0 To 3
+		If KeyHit(2 + i) Then slot = i
+	Next
+	If (Not PadUI) Or (InvOpen And PadNow(PAD_LB)) Then
+		If PadNew(PAD_UP) Then slot = 0
+		If PadNew(PAD_RIGHT) Then slot = 1
+		If PadNew(PAD_DOWN) Then slot = 2
+		If PadNew(PAD_LEFT) Then slot = 3
+	EndIf
+	Return slot
+End Function
+
+;Setting the same slot again clears it
+Function SetQuickSlot(slot%, name$)
+	Local i%, clear% = (QuickSlot(slot) = name)
+	For i = 0 To 3
+		If QuickSlot(i) = name Then QuickSlot(i) = ""
+	Next
+	If Not clear Then QuickSlot(slot) = name
+	PlaySound_Strict(ButtonSFX)
+	For i = 0 To 3
+		PutINIValue(OptionFile, "quick slots", "slot " + (i + 1), QuickSlot(i))
+	Next
+End Function
+
+Function DrawQuickLabel(name$, x%, y%)
+	Local i%, txt$
+	For i = 0 To 3
+		If QuickSlot(i) = name Then
+			txt = i + 1
+			If PadActive Then txt = Mid("UpRtDnLt", i * 2 + 1, 2)
+			AASetFont FontTiny
+			Color 255, 180, 0
+			AAText(x, y, txt)
+			Color 255, 255, 255
+			AASetFont Font1
+			Return
+		EndIf
+	Next
+End Function
+
+Function UpdateQuickSlots()
+	Local i%, slot% = QuickHit, item.Items
+	If PadUI Or FPSfactor = 0 Then QuickPending = -1 : Return
+	
+	;the item that was in the way has been put away in the last frame
+	If slot = -1 Then slot = QuickPending
+	QuickPending = -1
+	If slot = -1 Then Return
+	
+	If QuickSlot(slot) = "" Then Return
+	If KillTimer < 0 Or FallTimer < 0 Or VomitTimer < 0 Or UnableToMove Or IsZombie Then Return
+	
+	For i = 0 To MaxItemAmount - 1
+		If Inventory(i) <> Null Then
+			If Inventory(i)\itemtemplate\name = QuickSlot(slot) Then item = Inventory(i) : Exit
+		EndIf
+	Next
+	If item = Null Then
+		Msg = "Not in your inventory: " + QuickSlot(slot)
+		MsgTimer = 70*3
+		Return
+	EndIf
+	
+	If SelectedItem <> Null Then
+		Select SelectedItem\itemtemplate\tempname
+			Case "vest", "finevest", "hazmatsuit", "hazmatsuit2", "hazmatsuit3"
+				Return ;it is being put on or taken off
+		End Select
+		If SelectedItem <> item Then
+			If QuickHit = -1 Then Return ;it can't be put away
+			QuickPending = slot
+		EndIf
+		MouseHit2 = True ;puts it away
+		Return
+	EndIf
+	
+	If WearingHazmat > 0 And Instr(item\itemtemplate\tempname, "hazmatsuit") = 0 Then
+		Msg = "You cannot use any items while wearing a hazmat suit."
+		MsgTimer = 70*5
+		Return
+	EndIf
+	If item\itemtemplate\sound <> 66 Then PlaySound_Strict(PickSFX(item\itemtemplate\sound))
+	SelectedItem = item
+End Function
+
 Function SaveOptionsINI()
 	
 	PutINIValue(OptionFile, "options", "mouse sensitivity", MouseSens)
@@ -11239,6 +11368,7 @@ Function SaveOptionsINI()
 	PutINIValue(OptionFile, "binds", "Drop key", KEY_DROP)
 	
 	SavePadOptions()
+	SaveExtraOptions()
 	
 End Function
 
@@ -11488,7 +11618,7 @@ Function RenderWorld2()
 	;render sprites
 	CameraProjMode ark_blur_cam,2
 	CameraProjMode Camera,0
-	RenderWorld()
+	RenderCamera ark_blur_cam
 	CameraProjMode ark_blur_cam,0
 	
 	If BlinkTimer < - 16 Or BlinkTimer > - 6
@@ -11510,7 +11640,7 @@ Function ScaleRender(x#,y#,hscale#=1.0,vscale#=1.0)
 	ScaleEntity fresize_image,hscale,vscale,1.0
 	PositionEntity fresize_image, x, y, 1.0001
 	ShowEntity fresize_cam
-	RenderWorld()
+	RenderCamera fresize_cam
 	HideEntity fresize_cam
 	HideEntity fresize_image
 	WireFrame WireframeState
