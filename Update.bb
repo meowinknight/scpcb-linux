@@ -565,6 +565,7 @@ Global UpdaterIMG
 Global LinesAmount% = 0
 
 Function CheckForUpdates()
+	Return ;The updater only installs Windows builds
 	
 	;If GetINIInt(OptionFile,"box_of_horrors","check for updates")=False Then Return
 	

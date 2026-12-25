@@ -231,7 +231,7 @@ Function UpdateMainMenu()
 		
 		DrawFrame(x, y, width, height)
 		
-		If DrawButton(x + width + 20 * MenuScale, y, 580 * MenuScale - width - 20 * MenuScale, height, "BACK", False) Then 
+		If DrawButton(x + width + 20 * MenuScale, y, 580 * MenuScale - width - 20 * MenuScale, height, "BACK", False) Or (PadBackHit() And SaveMSG = "") Then 
 			Select MainMenuTab
 				Case 1
 					PutINIValue(OptionFile, "options", "intro enabled", IntroEnabled%)
@@ -239,7 +239,7 @@ Function UpdateMainMenu()
 				Case 2
 					CurrLoadGamePage = 0
 					MainMenuTab = 0
-				Case 3,5,6,7 ;save the options
+				Case 3,5,6,7,8 ;save the options
 					SaveOptionsINI()
 					
 					UserTrackCheck% = 0
@@ -348,6 +348,7 @@ Function UpdateMainMenu()
 					;Other factor's difficulty
 					Color 255,255,255
 					DrawImage ArrowIMG(1),x + 155 * MenuScale, y+251*MenuScale
+					PadWidget(x + 155 * MenuScale, y+251*MenuScale, ImageWidth(ArrowIMG(1)), ImageHeight(ArrowIMG(1)))
 					If MouseHit1
 						If ImageRectOverlap(ArrowIMG(1),x + 155 * MenuScale, y+251*MenuScale, ScaledMouseX(),ScaledMouseY(),0,0)
 							If SelectedDifficulty\otherFactors < HARD
@@ -548,7 +549,7 @@ Function UpdateMainMenu()
 				
 				
 				;[End Block]
-			Case 3,5,6,7 ;options
+			Case 3,5,6,7,8 ;options
 				;[Block]
 				
 				x = 159 * MenuScale
@@ -569,20 +570,24 @@ Function UpdateMainMenu()
 				
 				Color 0,255,0
 				If MainMenuTab = 3
-					Rect(x+15*MenuScale,y+10*MenuScale,(width/5)+10*MenuScale,(height/2)+10*MenuScale,True)
-				ElseIf MainMenuTab = 5
-					Rect(x+155*MenuScale,y+10*MenuScale,(width/5)+10*MenuScale,(height/2)+10*MenuScale,True)
-				ElseIf MainMenuTab = 6
-					Rect(x+295*MenuScale,y+10*MenuScale,(width/5)+10*MenuScale,(height/2)+10*MenuScale,True)
-				ElseIf MainMenuTab = 7
-					Rect(x+435*MenuScale,y+10*MenuScale,(width/5)+10*MenuScale,(height/2)+10*MenuScale,True)
+					i = 0
+				Else
+					i = MainMenuTab - 4
 				EndIf
+				Rect(x+(10+i*112)*MenuScale,y+10*MenuScale,112*MenuScale,(height/2)+10*MenuScale,True)
 				
 				Color 255,255,255
-				If DrawButton(x+20*MenuScale,y+15*MenuScale,width/5,height/2, "GRAPHICS", False) Then MainMenuTab = 3
-				If DrawButton(x+160*MenuScale,y+15*MenuScale,width/5,height/2, "AUDIO", False) Then MainMenuTab = 5
-				If DrawButton(x+300*MenuScale,y+15*MenuScale,width/5,height/2, "CONTROLS", False) Then MainMenuTab = 6
-				If DrawButton(x+440*MenuScale,y+15*MenuScale,width/5,height/2, "ADVANCED", False) Then MainMenuTab = 7
+				If DrawButton(x+15*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "GRAPHICS", False) Then MainMenuTab = 3
+				If DrawButton(x+127*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "AUDIO", False) Then MainMenuTab = 5
+				If DrawButton(x+239*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "CONTROLS", False) Then MainMenuTab = 6
+				If DrawButton(x+351*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "ADVANCED", False) Then MainMenuTab = 7
+				If DrawButton(x+463*MenuScale,y+15*MenuScale,102*MenuScale,height/2, "CONTROLLER", False) Then MainMenuTab = 8
+				
+				Local padTabNew% = PadTab(i, 5)
+				If padTabNew <> i Then
+					MainMenuTab = padTabNew + 4
+					If MainMenuTab = 4 Then MainMenuTab = 3
+				EndIf
 				
 				AASetFont Font1
 				y = y + 70 * MenuScale
@@ -599,7 +604,11 @@ Function UpdateMainMenu()
 				
 				;DrawOptionsTooltip(tx,ty,tw,th,"")
 				
-				If MainMenuTab = 3 ;Graphics
+				If MainMenuTab = 8 ;Controller
+					height = 340 * MenuScale
+					DrawFrame(x, y, width, height)
+					DrawPadOptions(x + 20*MenuScale, y + 20*MenuScale, x + 310*MenuScale, 150*MenuScale, 2, tx, ty, tw, th)
+				ElseIf MainMenuTab = 3 ;Graphics
 					;[Block]
 					;height = 380 * MenuScale
 					height = 330 * MenuScale
@@ -1116,7 +1125,7 @@ Function UpdateMainMenu()
 	
 	;DrawTiledImageRect(MenuBack, 985 * MenuScale, 860 * MenuScale, 200 * MenuScale, 20 * MenuScale, 1200 * MenuScale, 866 * MenuScale, 300, 20 * MenuScale)
 	
-	If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+	If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	
 	AASetFont Font1
 End Function
@@ -1172,7 +1181,8 @@ Function UpdateLauncher()
 		Color 0,0,0
 		Rect 0,0,LauncherWidth,LauncherHeight,True
 		
-		MouseHit1 = MouseHit(1)
+		PadUpdate(True)
+		MouseHit1 = MouseHit(1) Or PadMouseHit1
 		
 		Color 255, 255, 255
 		DrawImage(LauncherIMG, 0, 0)
@@ -1186,6 +1196,7 @@ Function UpdateLauncher()
 			If SelectedGFXMode = i Then Rect(x - 1, y - 1, 100, 20, False)
 			
 			Text(x, y, (GfxModeWidths(i) + "x" + GfxModeHeights(i)))
+			PadWidget(x - 1, y - 1, 100, 20)
 			If MouseOn(x - 1, y - 1, 100, 20) Then
 				Color 100, 100, 100
 				Rect(x - 1, y - 1, 100, 20, False)
@@ -1209,6 +1220,7 @@ Function UpdateLauncher()
 			If SelectedGFXDriver = i Then Rect(x - 1, y - 1, 290, 20, False)
 			;text(x, y, bbGfxDriverName(i))
 			LimitText(GfxDriverName(i), x, y, 290, False)
+			PadWidget(x - 1, y - 1, 290, 20)
 			If MouseOn(x - 1, y - 1, 290, 20) Then
 				Color 100, 100, 100
 				Rect(x - 1, y - 1, 290, 20, False)
@@ -1281,6 +1293,7 @@ Function UpdateLauncher()
 		EndIf
 		
 		If DrawButton(LauncherWidth - 30 - 90, LauncherHeight - 50, 100, 30, "EXIT", False, False, False) Then End
+		DrawPadFocus()
 		Flip
 	Forever
 	
@@ -1609,7 +1622,7 @@ Function DrawLoading(percent%, shortloading=False)
 		firstloop = False
 		If percent <> 100 Then Exit
 		
-	Until (GetKey()<>0 Or MouseHit(1))
+	Until (GetKey()<>0 Or MouseHit(1) Or PadAnyKey())
 End Function
 
 
@@ -1640,6 +1653,7 @@ Function InputBox$(x%, y%, width%, height%, Txt$, ID% = 0)
 	;Rect(x, y, width, height)
 	Color (0, 0, 0)
 	
+	PadWidget(x, y, width, height)
 	Local MouseOnBox% = False
 	If MouseOn(x, y, width, height) Then
 		Color(50, 50, 50)
@@ -1672,6 +1686,7 @@ End Function
 Function DrawButton%(x%, y%, width%, height%, txt$, bigfont% = True, waitForMouseUp%=False, usingAA%=True)
 	Local clicked% = False
 	
+	PadWidget(x, y, width, height)
 	DrawFrame (x, y, width, height)
 	If MouseOn(x, y, width, height) Then
 		Color(30, 30, 30)
@@ -1699,6 +1714,7 @@ End Function
 Function DrawButton2%(x%, y%, width%, height%, txt$, bigfont% = True)
 	Local clicked% = False
 	
+	PadWidget(x, y, width, height)
 	DrawFrame (x, y, width, height)
 	Local hit% = MouseHit(1)
 	If MouseOn(x, y, width, height) Then
@@ -1723,6 +1739,7 @@ Function DrawTick%(x%, y%, selected%, locked% = False)
 	DrawTiledImageRect(MenuWhite, (x Mod 256), (y Mod 256), 512, 512, x, y, width, height)
 	;Rect(x, y, width, height)
 	
+	If Not locked Then PadWidget(x, y, width, height)
 	Local Highlight% = MouseOn(x, y, width, height) And (Not locked)
 	
 	If Highlight Then
@@ -1756,6 +1773,9 @@ Function SlideBar#(x%, y%, width%, value#)
 			value = Min(Max((ScaledMouseX() - x) * 100 / width, 0), 100)
 		EndIf
 	EndIf
+	
+	PadWidget(x, y, width + 14, 20, True)
+	If PadSlide <> 0 And MouseOn(x, y, width + 14, 20) Then value = Min(Max(value + PadSlide * 5, 0), 100)
 	
 	Color 255,255,255
 	Rect(x, y, width + 14, 20,False)
@@ -2123,6 +2143,26 @@ Function DrawOptionsTooltip(x%,y%,width%,height%,option$,value#=0,ingame%=False)
 			txt2 = "Current value: "+Int(value*100)+"% (default is 100%)"
 		Case "controls"
 			txt = "Configure the in-game control scheme."
+		Case "padenable"
+			txt = "Turns the controller on or off. If you turn it off with the controller, you need the mouse to turn it on again."
+		Case "padsensitivity"
+			txt = "Adjusts how fast the right stick turns the camera."
+			R = 255
+			G = 255
+			B = 255
+			txt2 = "Current value: "+Int(value*100)+"% (default is 50%)"
+		Case "paddeadzone"
+			txt = "How far a stick has to be pushed before it does anything. Raise this if the camera moves on its own."
+			R = 255
+			G = 255
+			B = 255
+			txt2 = "Current value: "+Int(value*100)+"% (default is 20%)"
+		Case "padinvert"
+			txt = "Pushing the right stick up looks down, and the other way around."
+		Case "padlock"
+			txt = "Menus have no cursor. The left stick and the D-pad go straight from one button to the next. Moving the mouse brings the cursor back."
+		Case "padbinds"
+			txt = "Select an action, then press the new button for it. If the button is already in use, the two actions swap buttons."
 			;[End Block]
 		;Advanced options	
 			;[Block]
@@ -2267,6 +2307,9 @@ Global OnSliderID% = 0
 
 Function Slider3(x%,y%,width%,value%,ID%,val1$,val2$,val3$)
 	
+	PadWidget(x, y - 8, width + 14, 18, True)
+	If PadSlide <> 0 And MouseOn(x, y - 8, width + 14, 18) Then value = Min(Max(value + PadSlide, 0), 2)
+	
 	If MouseDown1 Then
 		If (ScaledMouseX() >= x) And (ScaledMouseX() <= x+width+14) And (ScaledMouseY() >= y-8) And (ScaledMouseY() <= y+10)
 			OnSliderID = ID
@@ -2318,6 +2361,9 @@ Function Slider3(x%,y%,width%,value%,ID%,val1$,val2$,val3$)
 End Function
 
 Function Slider4(x%,y%,width%,value%,ID%,val1$,val2$,val3$,val4$)
+	
+	PadWidget(x, y - 8, width + 14, 18, True)
+	If PadSlide <> 0 And MouseOn(x, y - 8, width + 14, 18) Then value = Min(Max(value + PadSlide, 0), 3)
 	
 	If MouseDown1 Then
 		If (ScaledMouseX() >= x) And (ScaledMouseX() <= x+width+14) And (ScaledMouseY() >= y-8) And (ScaledMouseY() <= y+10)
@@ -2377,6 +2423,9 @@ Function Slider4(x%,y%,width%,value%,ID%,val1$,val2$,val3$,val4$)
 End Function
 
 Function Slider5(x%,y%,width%,value%,ID%,val1$,val2$,val3$,val4$,val5$)
+	
+	PadWidget(x, y - 8, width + 14, 18, True)
+	If PadSlide <> 0 And MouseOn(x, y - 8, width + 14, 18) Then value = Min(Max(value + PadSlide, 0), 4)
 	
 	If MouseDown1 Then
 		If (ScaledMouseX() >= x) And (ScaledMouseX() <= x+width+14) And (ScaledMouseY() >= y-8) And (ScaledMouseY() <= y+10)
@@ -2443,6 +2492,9 @@ Function Slider5(x%,y%,width%,value%,ID%,val1$,val2$,val3$,val4$,val5$)
 End Function
 
 Function Slider7(x%,y%,width%,value%,ID%,val1$,val2$,val3$,val4$,val5$,val6$,val7$)
+	
+	PadWidget(x, y - 8, width + 14, 18, True)
+	If PadSlide <> 0 And MouseOn(x, y - 8, width + 14, 18) Then value = Min(Max(value + PadSlide, 0), 6)
 	
 	If MouseDown1 Then
 		If (ScaledMouseX() >= x) And (ScaledMouseX() <= x+width+14) And (ScaledMouseY() >= y-8) And (ScaledMouseY() <= y+10)

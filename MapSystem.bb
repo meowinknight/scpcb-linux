@@ -826,7 +826,7 @@ Const max_deviation_distance% = 3
 Const return_chance% = 27
 Const center = 5 ;(gridsize-1) / 2
 
-Include "Drawportals.bb"
+Include "DrawPortals.bb"
 
 Type Forest
 	Field TileMesh%[6]
@@ -6669,7 +6669,7 @@ Function UpdateLever(obj, locked=False)
 				
 				EntityPick(Camera, 0.65)
 				
-				If PickedEntity() = obj Then
+				If PickedEntity() = obj Or PadAim(obj, 0.8, 10) Then
 					DrawHandIcon = True
 					If MouseHit1 Then GrabbedEntity = obj
 				End If
@@ -6681,7 +6681,7 @@ Function UpdateLever(obj, locked=False)
 						If GrabbedEntity = obj Then
 							DrawHandIcon = True 
 							;TurnEntity(obj, , 0, 0)
-							RotateEntity(GrabbedEntity, Max(Min(EntityPitch(obj)+Max(Min(mouse_y_speed_1 * 8,30.0),-30), 80), -80), EntityYaw(obj), 0)
+							RotateEntity(GrabbedEntity, Max(Min(EntityPitch(obj)+Max(Min(mouse_y_speed_1 * 8 + PadPullY,30.0),-30), 80), -80), EntityYaw(obj), 0)
 							
 							DrawArrowIcon(0) = True
 							DrawArrowIcon(2) = True

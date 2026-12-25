@@ -67,7 +67,7 @@ Function UpdateEvents()
 						CameraFogRange(Camera, CameraFogNear, CameraFogFar)
 						CameraFogMode(Camera, 1)
 						If SelectedDifficulty\saveType = SAVEANYWHERE Then
-							Msg = "Press "+KeyName(KEY_SAVE)+" to save."
+							Msg = "Press "+PadPrompt(PADACT_SAVE, KeyName(KEY_SAVE))+" to save."
 							MsgTimer = 70*4
 							;SetSaveMSG("Press "+KeyName(KEY_SAVE)+" to save.")
 						ElseIf SelectedDifficulty\saveType = SAVEONSCREENS Then
@@ -231,7 +231,7 @@ Function UpdateEvents()
                                                 PositionEntity Curr173\Collider, 0,0,0
                                             EndIf
 											ResetEntity Curr173\Collider
-											Msg = "Hold "+KeyName(KEY_SPRINT)+" to run."
+											Msg = "Hold "+PadPrompt(PADACT_SPRINT, KeyName(KEY_SPRINT))+" to run."
 											MsgTimer = 70*8
 										EndIf
 									EndIf
@@ -431,7 +431,7 @@ Function UpdateEvents()
 								
 							ElseIf e\EventState3 < 40
 								If Inventory(0)<>Null Then
-									Msg = "Press "+KeyName(KEY_INV)+" to open the inventory."
+									Msg = "Press "+PadPrompt(PADACT_INV, KeyName(KEY_INV))+" to open the inventory."
 									MsgTimer=70*7
 									e\EventState3 = 40
 									Exit
@@ -1014,7 +1014,7 @@ Function UpdateEvents()
 							If IntroSFX(17)<>0 Then
 								If EntityVisible(Curr173\Collider, Collider) Then
 									If EntityInView(Curr173\obj, Camera) Then
-										Msg = "Press "+KeyName(KEY_BLINK)+" to blink."
+										Msg = "Press "+PadPrompt(PADACT_BLINK, KeyName(KEY_BLINK))+" to blink."
 										MsgTimer = 70*4
 										PlaySound_Strict IntroSFX(17)
 										IntroSFX(17)=0
@@ -7180,7 +7180,7 @@ Function UpdateEvents()
 									
 									If MouseDown1 Then
 										DrawArrowIcon(2) = True
-										RotateEntity(e\room\Levers[0], Max(Min(EntityPitch(e\room\Levers[0])+Max(Min(-mouse_y_speed_1,10.0),-10), 89), 35), EntityYaw(e\room\Levers[0]), 0)
+										RotateEntity(e\room\Levers[0], Max(Min(EntityPitch(e\room\Levers[0])+Max(Min(-mouse_y_speed_1 - PadLookY,10.0),-10), 89), 35), EntityYaw(e\room\Levers[0]), 0)
 									EndIf
 								EndIf
 							EndIf
@@ -7363,10 +7363,19 @@ Function UpdateEvents()
 					EndIf
 					
 					EntityPick(Camera, 1.0)
-					If PickedEntity() = e\room\Objects[0] Then
+					Local picked914% = PickedEntity()
+					If picked914 <> e\room\Objects[0] And picked914 <> e\room\Objects[1] Then
+						If PadAim(e\room\Objects[0], 1.0, 5) Then
+							picked914 = e\room\Objects[0]
+						ElseIf PadAim(e\room\Objects[1], 1.0, 5)
+							picked914 = e\room\Objects[1]
+						EndIf
+					EndIf
+					
+					If picked914 = e\room\Objects[0] Then
 						DrawHandIcon = True
 						If MouseHit1 Then GrabbedEntity = e\room\Objects[0]
-					ElseIf PickedEntity() = e\room\Objects[1]
+					ElseIf picked914 = e\room\Objects[1]
 						DrawHandIcon = True
 						If MouseHit1 Then GrabbedEntity = e\room\Objects[1]
 					EndIf
@@ -7376,7 +7385,7 @@ Function UpdateEvents()
 							If GrabbedEntity = e\room\Objects[0] Then
 								If e\EventState = 0 Then
 									DrawHandIcon = True
-									TurnEntity(GrabbedEntity, 0, 0, -mouse_x_speed_1 * 2.5)
+									TurnEntity(GrabbedEntity, 0, 0, -mouse_x_speed_1 * 2.5 - PadPullX)
 									
 									angle = WrapAngle(EntityRoll(e\room\Objects[0]))
 									If angle > 181 Then DrawArrowIcon(3) = True
@@ -7406,7 +7415,7 @@ Function UpdateEvents()
 							ElseIf GrabbedEntity = e\room\Objects[1]
 								If e\EventState = 0 Then
 									DrawHandIcon = True
-									TurnEntity(GrabbedEntity, 0, 0, -mouse_x_speed_1 * 2.5)
+									TurnEntity(GrabbedEntity, 0, 0, -mouse_x_speed_1 * 2.5 - PadPullX)
 									
 									angle# = WrapAngle(EntityRoll(e\room\Objects[1]))
 									DrawArrowIcon(3) = True

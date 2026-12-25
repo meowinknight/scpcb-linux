@@ -16,6 +16,7 @@ If Len(InitErrorStr)>0 Then
 	RuntimeError "The following DLLs were not found in the game directory:"+Chr(13)+Chr(10)+Chr(13)+Chr(10)+InitErrorStr
 EndIf
 
+Include "LinuxCompat.bb"
 Include "FMod.bb"
 
 Include "StrictLoads.bb"
@@ -106,6 +107,7 @@ Global SFXVolume# = GetINIFloat(OptionFile, "audio", "sound volume")
 Global Bit16Mode = GetINIInt(OptionFile, "options", "16bit")
 
 Include "AAText.bb"
+Include "Controller.bb"
 
 If LauncherEnabled Then 
 	AspectRatioRatio = 1.0
@@ -1492,7 +1494,7 @@ Function UpdateConsole()
 		
 		Color 255,255,255
 		
-		If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	End If
 	
 	AASetFont Font1
@@ -1543,7 +1545,7 @@ Global MouseSens# = GetINIFloat("options.ini", "options", "mouse sensitivity")
 
 Global EnableVRam% = GetINIInt("options.ini", "options", "enable vram")
 
-Include "dreamfilter.bb"
+Include "Dreamfilter.bb"
 
 Dim LightSpriteTex(10)
 
@@ -2753,7 +2755,7 @@ Global MTF_CameraCheckDetected% = False
 
 ;---------------------------------------------------------------------------------------------------
 
-Include "menu.bb"
+Include "Menu.bb"
 MainMenuOpen = True
 
 ;---------------------------------------------------------------------------------------------------
@@ -2835,19 +2837,22 @@ Repeat
 	EndIf
 	ElapsedLoops = ElapsedLoops + 1
 	
+	PadUpdate(MainMenuOpen Or MenuOpen Or InvOpen Or ConsoleOpen Or Using294 Or OtherOpen <> Null Or SelectedDoor <> Null Or SelectedScreen <> Null Or EndingTimer < -1000)
+	
 	If Input_ResetTime<=0.0
 		DoubleClick = False
-		MouseHit1 = MouseHit(1)
+		MouseHit1 = MouseHit(1) Or PadMouseHit1
 		If MouseHit1 Then
 			If MilliSecs2() - LastMouseHit1 < 800 Then DoubleClick = True
 			LastMouseHit1 = MilliSecs2()
 		EndIf
+		If PadUseHit And (InvOpen Or OtherOpen <> Null) And SelectedItem = Null Then MouseHit1 = True : DoubleClick = True
 		
 		Local prevmousedown1 = MouseDown1
-		MouseDown1 = MouseDown(1)
+		MouseDown1 = MouseDown(1) Or PadMouseDown1
 		If prevmousedown1 = True And MouseDown1=False Then MouseUp1 = True Else MouseUp1 = False
 		
-		MouseHit2 = MouseHit(2)
+		MouseHit2 = MouseHit(2) Or PadMouseHit2
 		
 		If (Not MouseDown1) And (Not MouseHit1) Then GrabbedEntity = 0
 	Else
@@ -3142,7 +3147,7 @@ Repeat
 		
 		;[End block]
 		
-		If KeyHit(KEY_INV) And VomitTimer >= 0 Then
+		If (KeyHit(KEY_INV) Or PadHit(PADACT_INV) Or ((InvOpen Or OtherOpen <> Null) And PadBackHit())) And VomitTimer >= 0 Then
 			If (Not UnableToMove) And (Not IsZombie) And (Not Using294) Then
 				Local W$ = ""
 				Local V# = 0
@@ -3164,7 +3169,7 @@ Repeat
 			EndIf
 		EndIf
 		
-		If KeyHit(KEY_SAVE) Then
+		If KeyHit(KEY_SAVE) Or PadHit(PADACT_SAVE) Then
 			If SelectedDifficulty\saveType = SAVEANYWHERE Then
 				RN$ = PlayerRoom\RoomTemplate\Name$
 				If RN$ = "173" Or (RN$ = "exit1" And EntityY(Collider)>1040.0*RoomScale) Or RN$ = "gatea"
@@ -3217,7 +3222,7 @@ Repeat
 			EndIf
 		Else If SelectedDifficulty\saveType = SAVEONSCREENS And (SelectedScreen<>Null Or SelectedMonitor<>Null)
 			If (Msg<>"Game progress saved." And Msg<>"You cannot save in this location."And Msg<>"You cannot save at this moment.") Or MsgTimer<=0 Then
-				Msg = "Press "+KeyName(KEY_SAVE)+" to save."
+				Msg = "Press "+PadPrompt(PADACT_SAVE, KeyName(KEY_SAVE))+" to save."
 				MsgTimer = 70*4
 				;SetSaveMSG("Press "+KeyName(KEY_SAVE)+" to save.")
 			EndIf
@@ -3225,7 +3230,7 @@ Repeat
 			If MouseHit2 Then SelectedMonitor = Null
 		EndIf
 		
-		If KeyHit(KEY_CONSOLE) Then
+		If KeyHit(KEY_CONSOLE) Or (ConsoleOpen And PadBackHit()) Then
 			If CanOpenConsole
 				If ConsoleOpen Then
 					UsedConsole = True
@@ -3255,7 +3260,7 @@ Repeat
 					If e\EventName = "173" Then
 						If e\EventState3 => 40 And e\EventState3 < 50 Then
 							If InvOpen Then
-								Msg = "Double click on the document to view it."
+								Msg = PadMessage("Double click on the document to view it.")
 								MsgTimer=70*7
 								e\EventState3 = 50
 							EndIf
@@ -3303,6 +3308,8 @@ Repeat
 		UpdateAchievementMsg()
 		;UpdateSaveMSG()
 	End If
+	
+	DrawPadFocus()
 	
 	If BorderlessWindowed Then
 		If (RealGraphicWidth<>GraphicWidth) Or (RealGraphicHeight<>GraphicHeight) Then
@@ -3862,7 +3869,7 @@ Function DrawEnding()
 		
 	EndIf
 	
-	If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+	If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	
 	AASetFont Font1
 End Function
@@ -3971,7 +3978,7 @@ Function DrawCredits()
 		Next
 	EndIf
 	
-	If GetKey() Then CreditsTimer=-1
+	If GetKey() Or PadAnyHit() Then CreditsTimer=-1
 	
 	If CreditsTimer=-1
 		FreeFont CreditsFont
@@ -4082,7 +4089,7 @@ Function MovePlayer()
 	Local temp#
 	
 	If PlayerRoom\RoomTemplate\Name<>"pocketdimension" Then 
-		If KeyDown(KEY_SPRINT) Then
+		If (KeyDown(KEY_SPRINT) Or PadDown(PADACT_SPRINT)) Then
 			If Stamina < 5 Then
 				temp = 0
 				If WearingGasMask>0 Or Wearing1499>0 Then temp=1
@@ -4125,9 +4132,9 @@ Function MovePlayer()
 	EndIf
 	
 	If (Not NoClip) Then 
-		If ((KeyDown(KEY_DOWN) Or KeyDown(KEY_UP)) Or (KeyDown(KEY_RIGHT) Or KeyDown(KEY_LEFT)) And Playable) Or ForceMove>0 Then
+		If ((MoveKeyDown(KEY_DOWN) Or MoveKeyDown(KEY_UP)) Or (MoveKeyDown(KEY_RIGHT) Or MoveKeyDown(KEY_LEFT)) And Playable) Or ForceMove>0 Then
 			
-			If Crouch = 0 And (KeyDown(KEY_SPRINT)) And Stamina > 0.0 And (Not IsZombie) Then
+			If Crouch = 0 And ((KeyDown(KEY_SPRINT) Or PadDown(PADACT_SPRINT))) And Stamina > 0.0 And (Not IsZombie) Then
 				Sprint = 2.5
 				Stamina = Stamina - FPSfactor * 0.4 * StaminaEffect
 				If Stamina <= 0 Then Stamina = -20.0
@@ -4151,7 +4158,7 @@ Function MovePlayer()
 			
 			temp# = (Shake Mod 360)
 			Local tempchn%
-			If (Not UnableToMove%) Then Shake# = (Shake + FPSfactor * Min(Sprint, 1.5) * 7) Mod 720
+			If (Not UnableToMove%) Then Shake# = (Shake + FPSfactor * Min(Sprint, 1.5) * 7 * PadWalkSpeed()) Mod 720
 			If temp < 180 And (Shake Mod 360) >= 180 And KillTimer>=0 Then
 				If CurrStepSFX=0 Then
 					temp = GetStepSound(Collider)
@@ -4186,14 +4193,14 @@ Function MovePlayer()
 			EndIf	
 		EndIf
 	Else ;noclip on
-		If (KeyDown(KEY_SPRINT)) Then 
+		If ((KeyDown(KEY_SPRINT) Or PadDown(PADACT_SPRINT))) Then 
 			Sprint = 2.5
-		ElseIf KeyDown(KEY_CROUCH)
+		ElseIf (KeyDown(KEY_CROUCH) Or PadDown(PADACT_CROUCH))
 			Sprint = 0.5
 		EndIf
 	EndIf
 	
-	If KeyHit(KEY_CROUCH) And Playable Then Crouch = (Not Crouch)
+	If (KeyHit(KEY_CROUCH) Or PadHit(PADACT_CROUCH)) And Playable Then Crouch = (Not Crouch)
 	
 	Local temp2# = (Speed * Sprint) / (1.0+CrouchState)
 	
@@ -4207,42 +4214,45 @@ Function MovePlayer()
 		
 		temp2 = temp2 * NoClipSpeed
 		
-		If KeyDown(KEY_DOWN) Then MoveEntity Collider, 0, 0, -temp2*FPSfactor
-		If KeyDown(KEY_UP) Then MoveEntity Collider, 0, 0, temp2*FPSfactor
+		If MoveKeyDown(KEY_DOWN) Then MoveEntity Collider, 0, 0, -temp2*FPSfactor
+		If MoveKeyDown(KEY_UP) Then MoveEntity Collider, 0, 0, temp2*FPSfactor
 		
-		If KeyDown(KEY_LEFT) Then MoveEntity Collider, -temp2*FPSfactor, 0, 0
-		If KeyDown(KEY_RIGHT) Then MoveEntity Collider, temp2*FPSfactor, 0, 0	
+		If MoveKeyDown(KEY_LEFT) Then MoveEntity Collider, -temp2*FPSfactor, 0, 0
+		If MoveKeyDown(KEY_RIGHT) Then MoveEntity Collider, temp2*FPSfactor, 0, 0	
 		
 		ResetEntity Collider
 	Else
 		temp2# = temp2 / Max((Injuries+3.0)/3.0,1.0)
+		If Playable And (Not IsZombie) Then temp2 = temp2 * PadWalkSpeed()
 		If Injuries > 0.5 Then 
 			temp2 = temp2*Min((Sin(Shake/2)+1.2),1.0)
 		EndIf
 		
 		temp = False
 		If (Not IsZombie%)
-			If KeyDown(KEY_DOWN) And Playable Then
+			If MoveKeyDown(KEY_DOWN) And Playable Then
 				temp = True 
 				angle = 180
-				If KeyDown(KEY_LEFT) Then angle = 135 
-				If KeyDown(KEY_RIGHT) Then angle = -135 
-			ElseIf (KeyDown(KEY_UP) And Playable) Then; Or ForceMove>0
+				If MoveKeyDown(KEY_LEFT) Then angle = 135 
+				If MoveKeyDown(KEY_RIGHT) Then angle = -135 
+			ElseIf (MoveKeyDown(KEY_UP) And Playable) Then; Or ForceMove>0
 				temp = True
 				angle = 0
-				If KeyDown(KEY_LEFT) Then angle = 45 
-				If KeyDown(KEY_RIGHT) Then angle = -45 
+				If MoveKeyDown(KEY_LEFT) Then angle = 45 
+				If MoveKeyDown(KEY_RIGHT) Then angle = -45 
 			ElseIf ForceMove>0 Then
 				temp=True
 				angle = ForceAngle
 			Else If Playable Then
-				If KeyDown(KEY_LEFT) Then angle = 90 : temp = True
-				If KeyDown(KEY_RIGHT) Then angle = -90 : temp = True 
+				If MoveKeyDown(KEY_LEFT) Then angle = 90 : temp = True
+				If MoveKeyDown(KEY_RIGHT) Then angle = -90 : temp = True 
 			EndIf
 		Else
 			temp=True
 			angle = ForceAngle
 		EndIf
+		
+		If PadWalking() And Playable And (Not IsZombie) Then angle = ATan2(-PadMoveX, PadMoveY)
 		
 		angle = WrapAngle(EntityYaw(Collider,True)+angle+90.0)
 		
@@ -4346,8 +4356,8 @@ Function MovePlayer()
 	EndIf
 		
 	If Playable Then
-		If KeyHit(KEY_BLINK) Then BlinkTimer = 0
-		If KeyDown(KEY_BLINK) And BlinkTimer < - 10 Then BlinkTimer = -10
+		If KeyHit(KEY_BLINK) Or PadHit(PADACT_BLINK) Then BlinkTimer = 0
+		If (KeyDown(KEY_BLINK) Or PadDown(PADACT_BLINK)) And BlinkTimer < - 10 Then BlinkTimer = -10
 	EndIf
 	
 	
@@ -4421,8 +4431,8 @@ Function MouseLook()
 		EndIf
 		If Int(mouse_y_speed_1) = Int(Nan1) Then mouse_y_speed_1 = 0
 		
-		Local the_yaw# = ((mouse_x_speed_1#)) * mouselook_x_inc# / (1.0+WearingVest)
-		Local the_pitch# = ((mouse_y_speed_1#)) * mouselook_y_inc# / (1.0+WearingVest)
+		Local the_yaw# = (mouse_x_speed_1# + PadLookX) * mouselook_x_inc# / (1.0+WearingVest)
+		Local the_pitch# = (mouse_y_speed_1# + PadLookY) * mouselook_y_inc# / (1.0+WearingVest)
 		
 		TurnEntity Collider, 0.0, -the_yaw#, 0.0 ; Turn the user on the Y (yaw) axis.
 		user_camera_pitch# = user_camera_pitch# + the_pitch#
@@ -4465,9 +4475,9 @@ Function MouseLook()
 		EndIf
 		
 		If InvertMouse Then
-			TurnEntity (Camera, -MouseYSpeed() * 0.05 * FPSfactor, -MouseXSpeed() * 0.15 * FPSfactor, 0)
+			TurnEntity (Camera, (PadLookY - MouseYSpeed()) * 0.05 * FPSfactor, -(MouseXSpeed() + PadLookX) * 0.15 * FPSfactor, 0)
 		Else
-			TurnEntity (Camera, MouseYSpeed() * 0.05 * FPSfactor, -MouseXSpeed() * 0.15 * FPSfactor, 0)
+			TurnEntity (Camera, (MouseYSpeed() + PadLookY) * 0.05 * FPSfactor, -(MouseXSpeed() + PadLookX) * 0.15 * FPSfactor, 0)
 		End If
 		
 	EndIf
@@ -4621,7 +4631,11 @@ Function DrawGUI()
 	Local e.Events, it.Items
 	
 	If MenuOpen Or ConsoleOpen Or SelectedDoor <> Null Or InvOpen Or OtherOpen<>Null Or EndingTimer < 0 Then
-		ShowPointer()
+		If PadLocked Then
+			HidePointer()
+		Else
+			ShowPointer()
+		EndIf
 	Else
 		HidePointer()
 	EndIf 	
@@ -4927,6 +4941,7 @@ Function DrawGUI()
 					ytemp = y+(67*scale)*i
 					
 					temp = False
+					PadWidget(xtemp, ytemp, 54*scale, 65*scale)
 					If MouseOn(xtemp,ytemp, 54*scale,65*scale) And KeypadMSG = "" Then
 						If MouseUp1 Then 
 							PlaySound_Strict ButtonSFX
@@ -4974,7 +4989,7 @@ Function DrawGUI()
 				Next
 			Next
 			
-			If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+			If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 			
 			If MouseHit2 Then
 				SelectedDoor = Null
@@ -4989,7 +5004,7 @@ Function DrawGUI()
 		KeypadMSG = ""
 	EndIf
 	
-	If KeyHit(1) And EndingTimer=0 And (Not Using294) Then
+	If (KeyHit(1) Or PadHit(PADACT_PAUSE)) And EndingTimer=0 And (Not Using294) Then
 		If MenuOpen Or InvOpen Then
 			ResumeSounds()
 			If OptionsMenu <> 0 Then SaveOptionsINI()
@@ -5071,6 +5086,7 @@ Function DrawGUI()
 		ItemAmount = 0
 		For  n% = 0 To OtherSize - 1
 			isMouseOn% = False
+			PadWidget(x, y, width, height)
 			If ScaledMouseX() > x And ScaledMouseX() < x + width Then
 				If ScaledMouseY() > y And ScaledMouseY() < y + height Then
 					isMouseOn = True
@@ -5134,6 +5150,11 @@ Function DrawGUI()
 				x = GraphicWidth / 2 - (width * MaxItemAmount /2 + spacing * (MaxItemAmount / 2 - 1)) / 2
 			EndIf
 		Next
+		
+		If PadDropHit() And SelectedItem = Null And OtherOpen <> Null And MouseSlot <> 66 Then
+			SelectedItem = OtherOpen\SecondInv[MouseSlot]
+			MouseSlot = 66
+		EndIf
 		
 		If SelectedItem <> Null Then
 			If MouseDown1 Then
@@ -5234,7 +5255,7 @@ Function DrawGUI()
 			EndIf
 		EndIf
 		
-		If Fullscreen Then DrawImage CursorIMG,ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG,ScaledMouseX(),ScaledMouseY()
 		If (closedInv) And (Not InvOpen) Then 
 			ResumeSounds() 
 			OtherOpen=Null
@@ -5270,6 +5291,7 @@ Function DrawGUI()
 		ItemAmount = 0
 		For  n% = 0 To MaxItemAmount - 1
 			isMouseOn% = False
+			PadWidget(x, y, width, height)
 			If ScaledMouseX() > x And ScaledMouseX() < x + width Then
 				If ScaledMouseY() > y And ScaledMouseY() < y + height Then
 					isMouseOn = True
@@ -5383,6 +5405,11 @@ Function DrawGUI()
 			EndIf
 		Next
 		
+		If PadDropHit() And SelectedItem = Null And MouseSlot <> 66 Then
+			SelectedItem = Inventory(MouseSlot)
+			MouseSlot = 66
+		EndIf
+		
 		If SelectedItem <> Null Then
 			If MouseDown1 Then
 				If MouseSlot = 66 Then
@@ -5394,11 +5421,11 @@ Function DrawGUI()
 				If MouseSlot = 66 Then
 					Select SelectedItem\itemtemplate\tempname
 						Case "vest","finevest","hazmatsuit","hazmatsuit2","hazmatsuit3"
-							Msg = "Double click on this item to take it off."
+							Msg = PadMessage("Double click on this item to take it off.")
 							MsgTimer = 70*5
 						Case "scp1499","super1499"
 							If Wearing1499>0 Then
-								Msg = "Double click on this item to take it off."
+								Msg = PadMessage("Double click on this item to take it off.")
 								MsgTimer = 70*5
 							Else
 								DropItem(SelectedItem)
@@ -5597,7 +5624,7 @@ Function DrawGUI()
 			End If
 		End If
 		
-		If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 		
 		If InvOpen = False Then 
 			ResumeSounds() 
@@ -6119,6 +6146,7 @@ Function DrawGUI()
 					
 					If RadioState(5) = 0 Then 
 						Msg = "Use the numbered keys 1 through 5 to cycle between various channels."
+						If PadActive Then Msg = "Use D-pad left and right to cycle between various channels."
 						MsgTimer = 70 * 5
 						RadioState(5) = 1
 						RadioState(0) = -1
@@ -6170,7 +6198,7 @@ Function DrawGUI()
 											UserTrackFlag = False
 										EndIf
 										
-										If KeyHit(2) Then
+										If KeyHit(2) Or PadTrackHit() Then
 											PlaySound_Strict RadioSquelch
 											If (Not UserTrackFlag%)
 												If UserTrackMode
@@ -6401,7 +6429,7 @@ Function DrawGUI()
 								
 							Else
 								For i = 2 To 6
-									If KeyHit(i) Then
+									If KeyHit(i) Or PadRadio(i - 2, SelectedItem\state2) Then
 										If SelectedItem\state2 <> i-2 Then ;pausetetaan nykyinen radiokanava
 											PlaySound_Strict RadioSquelch
 											If RadioCHN(Int(SelectedItem\state2)) <> 0 Then PauseChannel(RadioCHN(Int(SelectedItem\state2)))
@@ -7122,7 +7150,7 @@ Function DrawMenu()
 			MenuOpen = True
 			PauseSounds()
 		EndIf
-        Delay 1000 ;Reduce the CPU take while game is not in focus
+        Delay 100 ;Reduce the CPU take while game is not in focus
     EndIf
 	If MenuOpen Then
 		
@@ -7199,7 +7227,7 @@ Function DrawMenu()
 			AAText x, y+20*MenuScale, "Save: "+CurrSave
 			AAText x, y+40*MenuScale, "Map seed: "+RandomSeed
 		ElseIf AchievementsMenu <= 0 And OptionsMenu > 0 And QuitMSG <= 0 And KillTimer >= 0
-			If DrawButton(x + 101 * MenuScale, y + 390 * MenuScale, 230 * MenuScale, 60 * MenuScale, "Back") Then
+			If DrawButton(x + 101 * MenuScale, y + 390 * MenuScale, 230 * MenuScale, 60 * MenuScale, "Back") Or PadBackHit() Then
 				AchievementsMenu = 0
 				OptionsMenu = 0
 				QuitMSG = 0
@@ -7211,20 +7239,14 @@ Function DrawMenu()
 			EndIf
 			
 			Color 0,255,0
-			If OptionsMenu = 1
-				Rect(x-10*MenuScale,y-5*MenuScale,110*MenuScale,40*MenuScale,True)
-			ElseIf OptionsMenu = 2
-				Rect(x+100*MenuScale,y-5*MenuScale,110*MenuScale,40*MenuScale,True)
-			ElseIf OptionsMenu = 3
-				Rect(x+210*MenuScale,y-5*MenuScale,110*MenuScale,40*MenuScale,True)
-			ElseIf OptionsMenu = 4
-				Rect(x+320*MenuScale,y-5*MenuScale,110*MenuScale,40*MenuScale,True)
-			EndIf
+			Rect(x+((OptionsMenu-1)*87-10)*MenuScale,y-5*MenuScale,92*MenuScale,40*MenuScale,True)
 			
-			If DrawButton(x-5*MenuScale,y,100*MenuScale,30*MenuScale,"GRAPHICS",False) Then OptionsMenu = 1
-			If DrawButton(x+105*MenuScale,y,100*MenuScale,30*MenuScale,"AUDIO",False) Then OptionsMenu = 2
-			If DrawButton(x+215*MenuScale,y,100*MenuScale,30*MenuScale,"CONTROLS",False) Then OptionsMenu = 3
-			If DrawButton(x+325*MenuScale,y,100*MenuScale,30*MenuScale,"ADVANCED",False) Then OptionsMenu = 4
+			If DrawButton(x-5*MenuScale,y,82*MenuScale,30*MenuScale,"GRAPHICS",False) Then OptionsMenu = 1
+			If DrawButton(x+82*MenuScale,y,82*MenuScale,30*MenuScale,"AUDIO",False) Then OptionsMenu = 2
+			If DrawButton(x+169*MenuScale,y,82*MenuScale,30*MenuScale,"CONTROLS",False) Then OptionsMenu = 3
+			If DrawButton(x+256*MenuScale,y,82*MenuScale,30*MenuScale,"ADVANCED",False) Then OptionsMenu = 4
+			If DrawButton(x+343*MenuScale,y,82*MenuScale,30*MenuScale,"CONTROLLER",False) Then OptionsMenu = 5
+			OptionsMenu = PadTab(OptionsMenu - 1, 5) + 1
 			
 			Local tx# = (GraphicWidth/2)+(width/2)
 			Local ty# = y
@@ -7233,6 +7255,9 @@ Function DrawMenu()
 			
 			Color 255,255,255
 			Select OptionsMenu
+				Case 5 ;Controller
+					AASetFont Font1
+					DrawPadOptions(x, y + 50*MenuScale, x + 250*MenuScale, 100*MenuScale, 1, tx, ty, tw, th)
 				Case 1 ;Graphics
 					AASetFont Font1
 					;[Block]
@@ -7613,14 +7638,14 @@ Function DrawMenu()
 				FlushKeys()
 			EndIf
 			
-			If DrawButton(x+101*MenuScale, y + 344*MenuScale, 230*MenuScale, 60*MenuScale, "Back") Then
+			If DrawButton(x+101*MenuScale, y + 344*MenuScale, 230*MenuScale, 60*MenuScale, "Back") Or PadBackHit() Then
 				AchievementsMenu = 0
 				OptionsMenu = 0
 				QuitMSG = 0
 				MouseHit1 = False
 			EndIf
 		Else
-			If DrawButton(x+101*MenuScale, y + 344*MenuScale, 230*MenuScale, 60*MenuScale, "Back") Then
+			If DrawButton(x+101*MenuScale, y + 344*MenuScale, 230*MenuScale, 60*MenuScale, "Back") Or PadBackHit() Then
 				AchievementsMenu = 0
 				OptionsMenu = 0
 				QuitMSG = 0
@@ -7649,6 +7674,10 @@ Function DrawMenu()
 				Next
 				
 				For i=0 To 11
+					If i+((AchievementsMenu-1)*12)<MAXACHIEVEMENTS Then PadWidget(AchvXIMG+((i Mod 4)*SeparationConst),y+((i/4)*120*MenuScale),64*scale,64*scale)
+				Next
+				
+				For i=0 To 11
 					If i+((AchievementsMenu-1)*12)<MAXACHIEVEMENTS Then
 						If MouseOn(AchvXIMG+((i Mod 4)*SeparationConst),y+((i/4)*120*MenuScale),64*scale,64*scale) Then
 							AchievementTooltip(i+((AchievementsMenu-1)*12))
@@ -7669,7 +7698,7 @@ Function DrawMenu()
 				
 				y = y+ 72*MenuScale
 				
-				If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Resume", True, True) Then
+				If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Resume", True, True) Or PadBackHit() Then
 					MenuOpen = False
 					ResumeSounds()
 					MouseXSpeed() : MouseYSpeed() : MouseZSpeed() : mouse_x_speed_1#=0.0 : mouse_y_speed_1#=0.0
@@ -7800,7 +7829,7 @@ Function DrawMenu()
 			If KillTimer < 0 Then RowText(DeathMSG$, x, y + 80*MenuScale, 390*MenuScale, 600*MenuScale)
 		EndIf
 		
-		If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+		If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 		
 	End If
 	
@@ -8916,7 +8945,7 @@ Function NullGame(playbuttonsfx%=True)
 	CatchErrors("NullGame")
 End Function
 
-Include "save.bb"
+Include "Save.bb"
 
 ;--------------------------------------- music & sounds ----------------------------------------------
 
@@ -10037,12 +10066,18 @@ Function Use294()
 	x = GraphicWidth/2 - (ImageWidth(Panel294)/2)
 	y = GraphicHeight/2 - (ImageHeight(Panel294)/2)
 	DrawImage Panel294, x, y
-	If Fullscreen Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
+	If Fullscreen And (Not PadLocked) Then DrawImage CursorIMG, ScaledMouseX(),ScaledMouseY()
 	
 	temp = True
 	If PlayerRoom\SoundCHN<>0 Then temp = False
 	
 	AAText x+907, y+185, Input294, True,True
+	
+	For ytemp = 0 To 4
+		For xtemp = 0 To 9
+			PadWidget(x + 228 + xtemp * 35.5, y + 342 + ytemp * 36.5, 35.5, 36.5)
+		Next
+	Next
 	
 	If temp Then
 		If MouseHit1 Then
@@ -11171,6 +11206,8 @@ Function SaveOptionsINI()
 	PutINIValue(OptionFile, "binds", "Save key", KEY_SAVE)
 	PutINIValue(OptionFile, "binds", "Console key", KEY_CONSOLE)
 	
+	SavePadOptions()
+	
 End Function
 
 ;--------------------------------------- MakeCollBox -functions -------------------------------------------------------
@@ -11849,6 +11886,7 @@ Function TeleportEntity(entity%,x#,y#,z#,customradius#=0.3,isglobal%=False,pickr
 End Function
 
 Function PlayStartupVideos()
+	Return ;TODO: no video decoder on Linux yet
 	
 	If GetINIInt("options.ini","options","play startup video")=0 Then Return
 	
@@ -11885,7 +11923,7 @@ Function PlayStartupVideos()
 		Cls
 		ProjectImage(image, RealGraphicWidth, ScaledGraphicHeight, Quad, Texture)
 		Flip
-	Until (GetKey() Or (Not IsStreamPlaying_Strict(SplashScreenAudio)))
+	Until (GetKey() Or PadAnyKey() Or (Not IsStreamPlaying_Strict(SplashScreenAudio)))
 	StopStream_Strict(SplashScreenAudio)
 	BlitzMovie_Stop()
 	BlitzMovie_Close()
@@ -11907,7 +11945,7 @@ Function PlayStartupVideos()
 		Cls
 		ProjectImage(image, RealGraphicWidth, ScaledGraphicHeight, Quad, Texture)
 		Flip
-	Until (GetKey() Or (Not IsStreamPlaying_Strict(SplashScreenAudio)))
+	Until (GetKey() Or PadAnyKey() Or (Not IsStreamPlaying_Strict(SplashScreenAudio)))
 	StopStream_Strict(SplashScreenAudio)
 	BlitzMovie_Stop()
 	BlitzMovie_Close()

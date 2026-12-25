@@ -66,11 +66,8 @@ Function GetDesktopSize()
 	; Gets the width and height of the desktop on the main monitor and returns them in
 	; the globals G_desktop_screen_width and G_desktop_screen_height.
 	
-	Local rectangle = CreateBank( 16 )
-	api_GetClientRect( api_GetDesktopWindow(), rectangle )
-	G_desktop_screen_width = PeekInt( rectangle, 8 ) - PeekInt( rectangle, 0 )
-	G_desktop_screen_height = PeekInt( rectangle, 12 ) - PeekInt( rectangle, 4 )
-	FreeBank rectangle
+	G_desktop_screen_width = ScreenWidth()
+	G_desktop_screen_height = ScreenHeight()
 End Function
 
 
