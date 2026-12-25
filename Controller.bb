@@ -15,8 +15,8 @@ Const PAD_BUTTONS% = 17
 
 ;Actions
 Const PADACT_USE% = 1, PADACT_PUTAWAY% = 2, PADACT_BLINK% = 3, PADACT_SPRINT% = 4
-Const PADACT_CROUCH% = 5, PADACT_INV% = 6, PADACT_SAVE% = 7, PADACT_PAUSE% = 8
-Const PAD_ACTIONS% = 8
+Const PADACT_CROUCH% = 5, PADACT_INV% = 6, PADACT_SAVE% = 7, PADACT_PAUSE% = 8, PADACT_DROP% = 9
+Const PAD_ACTIONS% = 9
 
 Const PAD_MAXWIDGETS% = 255
 
@@ -75,6 +75,7 @@ Function RestorePadNames()
 	PadActionName(PADACT_INV) = "Inventory"
 	PadActionName(PADACT_SAVE) = "Quick save"
 	PadActionName(PADACT_PAUSE) = "Pause"
+	PadActionName(PADACT_DROP) = "Drop held item"
 End Function
 
 Function DefaultPadBinds()
@@ -86,6 +87,7 @@ Function DefaultPadBinds()
 	PadBind(PADACT_INV) = PAD_Y
 	PadBind(PADACT_SAVE) = PAD_BACK
 	PadBind(PADACT_PAUSE) = PAD_START
+	PadBind(PADACT_DROP) = PAD_X
 End Function
 
 Function SavePadOptions()
@@ -398,6 +400,18 @@ Function DrawPadFocus()
 	If PadUI Then UpdatePointer()
 End Function
 
+;The buttons that do something with the selected item, shown at the bottom of the inventory
+Function DrawItemHint()
+	Local txt$ = "Double click: use      " + KeyName(Min(KEY_DROP, 210)) + ": drop"
+	If PadActive Then txt = "X: use      RB: drop      B: close"
+	AASetFont Font1
+	Color 0, 0, 0
+	AAText(GraphicWidth / 2 + 1, GraphicHeight * 0.9 + 1, txt, True)
+	Color 200, 200, 200
+	AAText(GraphicWidth / 2, GraphicHeight * 0.9, txt, True)
+	Color 255, 255, 255
+End Function
+
 ;RB drops the selected item in the inventory
 Function PadDropHit%()
 	Return PadUI And PadNew(PAD_RB)
@@ -564,10 +578,11 @@ Function DrawPadOptions(x%, y%, sx%, sw%, columns%, tx%, ty%, tw%, th%)
 	If MouseOn(sx, y, 20 * s, 20 * s) Then DrawOptionsTooltip(tx, ty, tw, th, "padlock")
 	
 	y = y + (row + 4) * s
-	Local rows% = Ceil(PAD_ACTIONS / Float(columns)), bx%, by%
+	Local rows% = Ceil(PAD_ACTIONS / Float(columns)), bx%, by%, rowHeight% = 22
+	If columns = 1 Then rowHeight = 19
 	For i = 1 To PAD_ACTIONS
 		bx = x + ((i - 1) / rows) * 280 * s
-		by = y + ((i - 1) Mod rows) * 22 * s
+		by = y + ((i - 1) Mod rows) * rowHeight * s
 		Color 255, 255, 255
 		AAText(bx, by, PadActionName(i))
 		DrawPadBind(bx + 145 * s, by, 120 * s, 20 * s, i)
@@ -577,7 +592,7 @@ Function DrawPadOptions(x%, y%, sx%, sw%, columns%, tx%, ty%, tw%, th%)
 	If columns = 1 Then
 		bx = x + 285 * s : by = y
 	Else
-		bx = x : by = y + rows * 22 * s + 8 * s
+		bx = x : by = y + rows * rowHeight * s + 8 * s
 	EndIf
 	If DrawButton(bx, by, 130 * s, 28 * s, "Defaults", False) Then
 		DefaultPadBinds()

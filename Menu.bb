@@ -605,7 +605,7 @@ Function UpdateMainMenu()
 				;DrawOptionsTooltip(tx,ty,tw,th,"")
 				
 				If MainMenuTab = 8 ;Controller
-					height = 340 * MenuScale
+					height = 365 * MenuScale
 					DrawFrame(x, y, width, height)
 					DrawPadOptions(x + 20*MenuScale, y + 20*MenuScale, x + 310*MenuScale, 150*MenuScale, 2, tx, ty, tw, th)
 				ElseIf MainMenuTab = 3 ;Graphics
@@ -825,7 +825,7 @@ Function UpdateMainMenu()
 					;[End Block]
 				ElseIf MainMenuTab = 6 ;Controls
 					;[Block]
-					height = 270 * MenuScale
+					height = 295 * MenuScale
 					DrawFrame(x, y, width, height)	
 					
 					y = y + 20*MenuScale
@@ -882,8 +882,10 @@ Function UpdateMainMenu()
 					InputBox(x + 470 * MenuScale, y + 80 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CROUCH,210)),10)	
 					AAText(x + 280 * MenuScale, y + 100 * MenuScale, "Open/Close Console")
 					InputBox(x + 470 * MenuScale, y + 100 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CONSOLE,210)),12)
+					AAText(x + 280 * MenuScale, y + 120 * MenuScale, "Drop Item")
+					InputBox(x + 470 * MenuScale, y + 120 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_DROP,210)),13)
 					
-					If MouseOn(x+20*MenuScale,y,width-40*MenuScale,120*MenuScale)
+					If MouseOn(x+20*MenuScale,y,width-40*MenuScale,140*MenuScale)
 						DrawOptionsTooltip(tx,ty,tw,th,"controls")
 					EndIf
 					
@@ -912,6 +914,8 @@ Function UpdateMainMenu()
 								KEY_SAVE = key
 							Case 12
 								KEY_CONSOLE = key
+							Case 13
+								KEY_DROP = key
 						End Select
 						SelectedInputBox = 0
 					EndIf

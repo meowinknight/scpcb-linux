@@ -267,6 +267,8 @@ Global KEY_INV = GetINIInt(OptionFile, "binds", "Inventory key")
 Global KEY_CROUCH = GetINIInt(OptionFile, "binds", "Crouch key")
 Global KEY_SAVE = GetINIInt(OptionFile, "binds", "Save key")
 Global KEY_CONSOLE = GetINIInt(OptionFile, "binds", "Console key")
+Global KEY_DROP = GetINIInt(OptionFile, "binds", "Drop key", 34)
+Global DropHit%
 
 Global MouseSmooth# = GetINIFloat(OptionFile,"options", "mouse smoothing", 1.0)
 
@@ -2854,6 +2856,9 @@ Repeat
 		
 		MouseHit2 = MouseHit(2) Or PadMouseHit2
 		
+		DropHit = KeyHit(KEY_DROP) Or PadHit(PADACT_DROP) Or PadDropHit()
+		If ConsoleOpen Or MenuOpen Or MainMenuOpen Then DropHit = False
+		
 		If (Not MouseDown1) And (Not MouseHit1) Then GrabbedEntity = 0
 	Else
 		Input_ResetTime = Max(Input_ResetTime-FPSfactor,0.0)
@@ -3168,6 +3173,8 @@ Repeat
 				EndIf
 			EndIf
 		EndIf
+		
+		If DropHit And SelectedItem <> Null And (Not PadUI) And (Not InvOpen) And OtherOpen = Null Then DropHeldItem()
 		
 		If KeyHit(KEY_SAVE) Or PadHit(PADACT_SAVE) Then
 			If SelectedDifficulty\saveType = SAVEANYWHERE Then
@@ -5147,7 +5154,10 @@ Function DrawGUI()
 			EndIf
 		Next
 		
-		If PadDropHit() And SelectedItem = Null And OtherOpen <> Null And MouseSlot <> 66 Then
+		If SelectedItem = Null And OtherOpen <> Null And MouseSlot <> 66 Then
+			If OtherOpen\SecondInv[MouseSlot] <> Null Then DrawItemHint()
+		EndIf
+		If DropHit And SelectedItem = Null And OtherOpen <> Null And MouseSlot <> 66 Then
 			SelectedItem = OtherOpen\SecondInv[MouseSlot]
 			MouseSlot = 66
 		EndIf
@@ -5401,7 +5411,10 @@ Function DrawGUI()
 			EndIf
 		Next
 		
-		If PadDropHit() And SelectedItem = Null And MouseSlot <> 66 Then
+		If SelectedItem = Null And MouseSlot <> 66 Then
+			If Inventory(MouseSlot) <> Null Then DrawItemHint()
+		EndIf
+		If DropHit And SelectedItem = Null And MouseSlot <> 66 Then
 			SelectedItem = Inventory(MouseSlot)
 			MouseSlot = 66
 		EndIf
@@ -7424,7 +7437,7 @@ Function DrawMenu()
 						DrawOptionsTooltip(tx,ty,tw,th,"mouseinvert")
 					EndIf
 					
-					y = y + 40*MenuScale
+					y = y + 30*MenuScale
 					
 					MouseSmooth = (SlideBar(x + 270*MenuScale, y-4*MenuScale, 100*MenuScale, (MouseSmooth)*50.0)/50.0)
 					Color(255, 255, 255)
@@ -7437,7 +7450,6 @@ Function DrawMenu()
 					
 					y = y + 30*MenuScale
 					AAText(x, y, "Control configuration:")
-					y = y + 10*MenuScale
 					
 					AAText(x, y + 20 * MenuScale, "Move Forward")
 					InputBox(x + 200 * MenuScale, y + 20 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_UP,210)),5)		
@@ -7460,8 +7472,10 @@ Function DrawMenu()
 					InputBox(x + 200 * MenuScale, y + 180 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_SAVE,210)),11)	
 					AAText(x, y + 200 * MenuScale, "Open/Close Console")
 					InputBox(x + 200 * MenuScale, y + 200 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_CONSOLE,210)),12)
+					AAText(x, y + 220 * MenuScale, "Drop Item")
+					InputBox(x + 200 * MenuScale, y + 220 * MenuScale,100*MenuScale,20*MenuScale,KeyName(Min(KEY_DROP,210)),13)
 					
-					If MouseOn(x,y,300*MenuScale,220*MenuScale)
+					If MouseOn(x,y,300*MenuScale,240*MenuScale)
 						DrawOptionsTooltip(tx,ty,tw,th,"controls")
 					EndIf
 					
@@ -7490,6 +7504,8 @@ Function DrawMenu()
 								KEY_SAVE = key
 							Case 12
 								KEY_CONSOLE = key
+							Case 13
+								KEY_DROP = key
 						End Select
 						SelectedInputBox = 0
 					EndIf
@@ -11164,6 +11180,25 @@ Function INI_CreateKey%(INI_lFileHandle%, INI_sKey$, INI_sValue$)
 End Function
 
 ;Save options to .ini.
+;Drops the item that is being used, without opening the inventory
+Function DropHeldItem()
+	Local i%, found%
+	For i = 0 To MaxItemAmount - 1
+		If Inventory(i) = SelectedItem Then found = True
+	Next
+	If Not found Then Return ;it is still inside of a wallet or a clipboard
+	
+	Select SelectedItem\itemtemplate\tempname
+		Case "vest", "finevest", "hazmatsuit", "hazmatsuit2", "hazmatsuit3"
+			Return ;it is being put on or taken off
+		Case "scp1499", "super1499"
+			If Wearing1499 > 0 Then Return
+	End Select
+	
+	DropItem(SelectedItem)
+	SelectedItem = Null
+End Function
+
 Function SaveOptionsINI()
 	
 	PutINIValue(OptionFile, "options", "mouse sensitivity", MouseSens)
@@ -11201,6 +11236,7 @@ Function SaveOptionsINI()
 	PutINIValue(OptionFile, "binds", "Crouch key", KEY_CROUCH)
 	PutINIValue(OptionFile, "binds", "Save key", KEY_SAVE)
 	PutINIValue(OptionFile, "binds", "Console key", KEY_CONSOLE)
+	PutINIValue(OptionFile, "binds", "Drop key", KEY_DROP)
 	
 	SavePadOptions()
 	
