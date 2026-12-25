@@ -8,7 +8,7 @@ It is not made or endorsed by the original developers. Please report problems wi
 
 ## What is different from the original
 
-- Runs natively on 64-bit Linux, using a [TuxBlitz](https://github.com/meowinknight/tuxblitz), a fork of Blitz3D NG
+- Runs natively on 64-bit Linux, using [TuxBlitz](https://github.com/meowinknight/tuxblitz), a fork of Blitz3D NG
 - Controller support with its own settings tab, button rebinding, rumble and an on-screen keyboard
 - Menus that can be used without a cursor
 - Levers and the controls of SCP-914 can be pulled with the sticks
