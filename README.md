@@ -38,9 +38,15 @@ These are the defaults. Both sets can be changed in the options.
 
 In the inventory, X uses the selected item, RB drops it, and LB with a D-pad direction (or the keys 1 to 4) puts it into a quick slot.
 
+## Download
+
+Get the `.tar.xz` file from the [releases page](https://github.com/meowinknight/scpcb-linux/releases/latest), unpack it, and run `./play.sh`. Saves and settings are kept in the game's folder.
+
+It needs 64-bit Linux with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35 or later), OpenGL and fontconfig.
+
 ## Building
 
-There are no downloads yet, so you have to build the engine and then the game. You need git, CMake, Ninja, a C++ compiler, and the development files of LLVM and LLD. The port was built with LLVM 22; other versions may need changes.
+This is only needed to change the game or to run it on an older system. Build the engine first, then the game. You need git, CMake, Ninja, a C++ compiler, and the development files of LLVM and LLD. The port was built with LLVM 22; other versions may need changes.
 
 Engine:
 
