@@ -45,6 +45,10 @@ For i% = 1 To PAD_ACTIONS
 	If PadBind(i) < 1 Or PadBind(i) > PAD_BUTTONS Then PadBind(i) = i
 Next
 
+Global TouchScreen% = (SystemProperty("touch") = "1")	;the engine shows on-screen controls and reports them as a controller
+Global TouchTyping%						;a text box is waiting for input
+If TouchScreen Then PadEnabled = True
+
 Global PadConnected%, PadPort%
 Global PadActive%						;the controller was used more recently than the mouse or the keyboard
 Global PadUI%							;a menu is open, so the controller works as a mouse
@@ -116,6 +120,8 @@ End Function
 
 Function PadUpdate(ui%)
 	Local i%, p%, b%, anyDown%, used%, mag#
+	Local touchX# = TouchLookX(), touchY# = TouchLookY()
+	TouchUpdate(ui)
 	
 	If MouseX() <> PointerX Or MouseY() <> PointerY Or MouseDown(1) Or MouseDown(2) Then
 		PointerX = MouseX() : PointerY = MouseY()
@@ -234,6 +240,14 @@ Function PadUpdate(ui%)
 		If PadInvert Then PadLookY = -PadLookY
 	EndIf
 	
+	If TouchScreen And (Not ui) Then
+		touchX = touchX * (0.4 + 1.6 * PadSens)
+		touchY = touchY * (0.4 + 1.6 * PadSens)
+		If PadInvert Then touchY = -touchY
+		PadLookX = PadLookX + touchX
+		PadLookY = PadLookY + touchY
+	EndIf
+	
 	;A button that was held while a menu opened or closed stays the mouse button until it is released
 	b = PadBind(PADACT_USE)
 	If ui Then b = PAD_A
@@ -250,6 +264,7 @@ Function PadUpdate(ui%)
 		EndIf
 		PadPullX = PadPullX * 200.0 * dt
 		PadPullY = PadPullY * 400.0 * dt
+		If TouchScreen Then PadPullX = PadPullX + touchX : PadPullY = PadPullY + touchY * 2.0
 		PadMoveX = 0 : PadMoveY = 0
 		PadLookX = 0 : PadLookY = 0
 	EndIf
@@ -263,6 +278,34 @@ Function PadUpdate(ui%)
 	
 	PadMouseX = MouseX() : PadMouseY = MouseY()
 	PadWidgets = 0
+End Function
+
+Function TouchUpdate(ui%)
+	If Not TouchScreen Then Return
+	If Not ui Then
+		TouchControls 1
+	ElseIf MainMenuOpen Or MenuOpen Or EndingTimer < -1000 Then
+		TouchControls 0
+	Else
+		TouchControls 2
+	EndIf
+	TouchKeyboard TouchTyping
+	TouchTyping = False
+End Function
+
+;The names that the on-screen buttons have
+Function TouchButtonName$(b%)
+	Select b
+		Case PAD_A : Return "USE"
+		Case PAD_B : Return "PUT AWAY"
+		Case PAD_X : Return "DROP"
+		Case PAD_Y : Return "ITEMS"
+		Case PAD_RB : Return "BLINK"
+		Case PAD_LT : Return "CROUCH"
+		Case PAD_START : Return "PAUSE"
+		Case PAD_RT : Return "the stick past its edge"
+	End Select
+	Return PadButtonName(b)
 End Function
 
 Function PadButton%(b%, port%)
@@ -709,6 +752,7 @@ End Function
 
 ;The name of the button or the key to show in a message
 Function PadPrompt$(action%, key$)
+	If TouchScreen Then Return TouchButtonName(PadBind(action))
 	If PadActive Then Return PadButtonName(PadBind(action))
 	Return key
 End Function

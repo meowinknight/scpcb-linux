@@ -7,15 +7,6 @@
 
 ;    See Credits.txt for a list of contributors
 
-Local InitErrorStr$ = ""
-;If FileSize("bb_fmod.dll")=0 Then InitErrorStr=InitErrorStr+ "bb_fmod.dll"+Chr(13)+Chr(10)
-If FileSize("fmod.dll")=0 Then InitErrorStr=InitErrorStr+ "fmod.dll"+Chr(13)+Chr(10)
-If FileSize("zlibwapi.dll")=0 Then InitErrorStr=InitErrorStr+ "zlibwapi.dll"+Chr(13)+Chr(10)
-
-If Len(InitErrorStr)>0 Then
-	RuntimeError "The following DLLs were not found in the game directory:"+Chr(13)+Chr(10)+Chr(13)+Chr(10)+InitErrorStr
-EndIf
-
 Include "LinuxCompat.bb"
 Include "FMod.bb"
 
@@ -110,6 +101,8 @@ Include "AAText.bb"
 Include "Controller.bb"
 Include "Extras.bb"
 
+If TouchScreen Then LauncherEnabled = False : BorderlessWindowed = False
+
 If LauncherEnabled Then 
 	AspectRatioRatio = 1.0
 	UpdateLauncher()
@@ -156,6 +149,7 @@ Else
 	
 	GraphicWidth = GfxModeWidths(SelectedGFXMode)
 	GraphicHeight = GfxModeHeights(SelectedGFXMode)
+	If TouchScreen Then GraphicWidth = G_viewport_width : GraphicHeight = G_viewport_height
 	
 	;New "fake fullscreen" - ENDSHN Psst, it's called borderless windowed mode --Love Mark,
 	If BorderlessWindowed
@@ -421,6 +415,9 @@ Function UpdateConsole()
 		Local x% = 0, y% = GraphicHeight-300*MenuScale, width% = GraphicWidth, height% = 300*MenuScale-30*MenuScale
 		Local StrTemp$, temp%,  i%
 		Local ev.Events, r.Rooms, it.Items
+		
+		;at the top, because the keyboard covers the bottom, and next to the BACK button
+		If TouchScreen Then y = 0 : width = GraphicWidth - GraphicHeight / 4
 		
 		DrawFrame x,y,width,height+30*MenuScale
 		
@@ -3260,7 +3257,7 @@ Repeat
 				EndIf
 				ConsoleOpen = (Not ConsoleOpen)
 				FlushKeys()
-				If ConsoleOpen And PadActive Then PadOpenKeys()
+				If ConsoleOpen And PadActive And (Not TouchScreen) Then PadOpenKeys()
 			EndIf
 		EndIf
 		
@@ -7737,18 +7734,18 @@ Function DrawMenu()
 		If AchievementsMenu<=0 And OptionsMenu<=0 And QuitMSG<=0 Then
 			If KillTimer >= 0 Then	
 				
-				y = y+ 72*MenuScale
+				y = y+ 40*MenuScale
 				
-				If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Resume", True, True) Or PadBackHit() Then
+				If DrawButton(x, y, 390*MenuScale, 56*MenuScale, "Resume", True, True) Or PadBackHit() Then
 					MenuOpen = False
 					ResumeSounds()
 					MouseXSpeed() : MouseYSpeed() : MouseZSpeed() : mouse_x_speed_1#=0.0 : mouse_y_speed_1#=0.0
 				EndIf
 				
-				y = y + 75*MenuScale
+				y = y + 66*MenuScale
 				If (Not SelectedDifficulty\permaDeath) Then
 					If GameSaved Then
-						If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Load Game") Then
+						If DrawButton(x, y, 390*MenuScale, 56*MenuScale, "Load Game") Then
 							DrawLoading(0)
 							
 							MenuOpen = False
@@ -7789,18 +7786,28 @@ Function DrawMenu()
 							ResetInput()
 						EndIf
 					Else
-						DrawFrame(x,y,390*MenuScale, 60*MenuScale)
+						DrawFrame(x,y,390*MenuScale, 56*MenuScale)
 						Color (100, 100, 100)
 						AASetFont Font2
-						AAText(x + (390*MenuScale) / 2, y + (60*MenuScale) / 2, "Load Game", True, True)
+						AAText(x + (390*MenuScale) / 2, y + (56*MenuScale) / 2, "Load Game", True, True)
 					EndIf
-					y = y + 75*MenuScale
+					y = y + 66*MenuScale
 			EndIf
 				
-				If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Achievements") Then AchievementsMenu = 1
-				y = y + 75*MenuScale
-				If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Options") Then OptionsMenu = 1
-				y = y + 75*MenuScale
+				If DrawButton(x, y, 390*MenuScale, 56*MenuScale, "Achievements") Then AchievementsMenu = 1
+				y = y + 66*MenuScale
+				If DrawButton(x, y, 390*MenuScale, 56*MenuScale, "Options") Then OptionsMenu = 1
+				y = y + 66*MenuScale
+				If DrawButton(x, y, 390*MenuScale, 56*MenuScale, "Console") Then
+					;the sounds stay paused until the console is closed
+					CanOpenConsole = True
+					MenuOpen = False
+					ConsoleOpen = True
+					MouseHit1 = False
+					FlushKeys()
+					If PadActive And (Not TouchScreen) Then PadOpenKeys()
+				EndIf
+				y = y + 66*MenuScale
 			Else
 				y = y+104*MenuScale
 				If GameSaved And (Not SelectedDifficulty\permaDeath) Then
@@ -7861,7 +7868,7 @@ Function DrawMenu()
 			EndIf
 			
 			If KillTimer >= 0 And (Not MainMenuOpen)
-				If DrawButton(x, y, 390*MenuScale, 60*MenuScale, "Quit") Then
+				If DrawButton(x, y, 390*MenuScale, 56*MenuScale, "Quit") Then
 					QuitMSG = 1
 				EndIf
 			EndIf

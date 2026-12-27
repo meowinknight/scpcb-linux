@@ -1647,6 +1647,7 @@ Function UnusedSaveName$(name$)
 End Function
 
 Function rInput$(aString$)
+	TouchTyping = True
 	Local value% = GetKey()
 	If value = 0 Then value = PadTypedKey()
 	Local length% = Len(aString$)
@@ -1678,7 +1679,7 @@ Function InputBox$(x%, y%, width%, height%, Txt$, ID% = 0)
 	If MouseOn(x, y, width, height) Then
 		Color(50, 50, 50)
 		MouseOnBox = True
-		If MouseHit1 Then SelectedInputBox = ID : FlushKeys
+		If MouseHit1 Then SelectedInputBox = ID : FlushKeys : TouchKeyboard False
 	EndIf
 	
 	Rect(x + 2, y + 2, width - 4, height - 4)
